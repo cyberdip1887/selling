@@ -1,0 +1,6 @@
+{
+  "name": "Deep and Musu X FF Store",
+  "description": "Verified Free Fire account marketplace featuring instant escrow protection, advanced tier and vault filtering, full combat telemetry inspection, and direct WhatsApp bind handoff.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

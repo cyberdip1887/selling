@@ -1,0 +1,345 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Premium Midnight Gaming Palette */
+  --color-bg-main: #070B14;
+  --color-bg-secondary: #0B1220;
+  --color-bg-section: #101A2B;
+  --color-card: #172235;
+  --color-card-elevated: #1C2B42;
+  --color-cyan: #00C8FF;
+  --color-purple: #8B5CF6;
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #A7B4C8;
+  --color-success: #22C55E;
+  --color-on-success: #04210E;
+  --color-whatsapp: #25D366;
+  --color-on-whatsapp: #04210E;
+  --color-danger: #EF4444;
+  --color-warning: #F59E0B;
+
+  /* Compatibility aliases for existing tokens */
+  --color-dark-background: #070B14;
+  --color-dark-surface: #070B14;
+  --color-dark-surface-container-lowest: #0B1220;
+  --color-dark-surface-container-low: #101A2B;
+  --color-dark-surface-container: #172235;
+  --color-dark-surface-container-high: #1C2B42;
+  --color-dark-surface-container-highest: #23344E;
+  --color-dark-on-surface: #F8FAFC;
+  --color-dark-on-surface-variant: #A7B4C8;
+  --color-dark-primary: #00C8FF;
+  --color-dark-primary-container: #00C8FF;
+  --color-dark-on-primary-container: #031522;
+  --color-dark-secondary: #8B5CF6;
+  --color-dark-secondary-container: #00C8FF;
+  --color-dark-on-secondary-container: #031522;
+  --color-dark-tertiary: #38BDF8;
+  --color-dark-tertiary-container: #8B5CF6;
+  --color-dark-on-tertiary-container: #F8FAFC;
+  --color-dark-outline-variant: rgba(0, 200, 255, 0.25);
+  --color-dark-error: #FCA5A5;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-DEFAULT: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-page-margin: 32px;
+
+  /* Typography */
+  --font-display: "Armata", sans-serif;
+  --font-headline: "Armata", sans-serif;
+  --font-title: "Ubuntu", sans-serif;
+  --font-body: "Ubuntu", sans-serif;
+  --font-label: "Ubuntu", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+
+  /* Scale */
+  --text-display-lg: 40px;
+  --text-display-lg--line-height: 48px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 32px;
+  --text-headline-lg--line-height: 40px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 24px;
+  --text-headline-md--line-height: 32px;
+  --text-headline-md--font-weight: 700;
+
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 28px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--font-weight: 700;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 16px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.2px;
+  --text-label-lg--font-weight: 700;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.3px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-lg: 20px;
+  --text-mono-lg--line-height: 26px;
+  --text-mono-lg--font-weight: 700;
+
+  --text-mono-md: 14px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--font-weight: 600;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--font-weight: 600;
+
+  /* Transitions */
+  --transition-duration-state-change: 150ms;
+  --ease-state-change: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #070B14;
+  color: #F8FAFC;
+}
+
+/* Transparent wrapper over fixed scroll-reactive water backdrop */
+.gaming-canvas {
+  background-color: transparent;
+}
+
+.water-backdrop-layer {
+  position: absolute;
+  inset: -14%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+
+.water-backdrop-primary {
+  opacity: 0.72;
+  filter: url(#water-scroll-ripple) saturate(1.12) contrast(1.06);
+}
+
+.water-backdrop-secondary {
+  opacity: 0.24;
+  mix-blend-mode: screen;
+  filter: saturate(1.25) brightness(0.95);
+}
+
+.water-backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 10%, rgba(0, 200, 255, 0.1), transparent 65%),
+    linear-gradient(
+      180deg,
+      rgba(7, 11, 20, 0.52) 0%,
+      rgba(7, 11, 20, 0.62) 48%,
+      rgba(7, 11, 20, 0.74) 100%
+    );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water-backdrop-primary {
+    filter: saturate(1.05);
+  }
+  .water-backdrop-layer {
+    transform: none !important;
+  }
+}
+
+/* Elevated marketplace product card */
+.market-card {
+  background: linear-gradient(165deg, #1C2B42 0%, #172235 55%, #121B2B 100%);
+  border: 1px solid rgba(0, 200, 255, 0.35);
+  border-radius: 16px;
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.35),
+    0 18px 40px rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(0, 200, 255, 0.15);
+  transition:
+    transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.market-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(0, 200, 255, 0.78);
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.45),
+    0 26px 52px rgba(0, 0, 0, 0.4),
+    0 0 24px rgba(0, 200, 255, 0.22),
+    0 0 0 1px rgba(0, 200, 255, 0.45);
+}
+
+.market-card:hover .market-card-img {
+  transform: scale(1.04);
+}
+
+.market-card-img {
+  transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease-out;
+}
+
+/* Info / Testimonial surface cards */
+.section-card {
+  background: linear-gradient(160deg, #172235 0%, #101A2B 100%);
+  border: 1px solid rgba(0, 200, 255, 0.22);
+  border-radius: 16px;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.3),
+    0 0 0 1px rgba(139, 92, 246, 0.08);
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 260ms ease-out,
+    box-shadow 260ms ease-out;
+}
+
+.section-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(139, 92, 246, 0.55);
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.4),
+    0 0 20px rgba(139, 92, 246, 0.14);
+}
+
+/* Glossy 3D Purchase CTA */
+.btn-winter-3d {
+  background: linear-gradient(180deg, #00C8FF 0%, #0092D6 55%, #0066A8 100%);
+  border: 1px solid rgba(186, 230, 253, 0.65);
+  color: #031522;
+  box-shadow:
+    0 5px 0 #004170,
+    0 12px 24px rgba(0, 0, 0, 0.45),
+    0 0 20px rgba(0, 200, 255, 0.25),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 140ms ease-out;
+}
+
+.btn-winter-3d:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow:
+    0 6px 0 #004170,
+    0 16px 30px rgba(0, 0, 0, 0.5),
+    0 0 28px rgba(0, 200, 255, 0.38),
+    inset 0 1px 1px rgba(255, 255, 255, 0.75);
+}
+
+.btn-winter-3d:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 #004170,
+    0 4px 10px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+
+/* Shimmer skeleton loader */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #101A2B 25%, #1C2B42 50%, #101A2B 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes dynamic-eq {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.dynamic-island-btn {
+  background: radial-gradient(circle at 30% 25%, rgba(28, 35, 50, 0.96) 0%, #05070c 72%);
+  transition:
+    width 360ms cubic-bezier(0.34, 1.48, 0.64, 1),
+    height 320ms cubic-bezier(0.34, 1.48, 0.64, 1),
+    padding 320ms cubic-bezier(0.34, 1.48, 0.64, 1),
+    box-shadow 260ms ease,
+    border-color 220ms ease,
+    transform 180ms ease;
+}
+
+.dynamic-eq-bar {
+  transform-origin: bottom;
+  animation: dynamic-eq 0.72s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-card,
+  .market-card:hover,
+  .market-card-img,
+  .market-card:hover .market-card-img,
+  .section-card,
+  .section-card:hover,
+  .btn-winter-3d,
+  .btn-winter-3d:hover,
+  .btn-winter-3d:active,
+  .skeleton-shimmer,
+  .dynamic-island-btn,
+  .dynamic-eq-bar {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
+}

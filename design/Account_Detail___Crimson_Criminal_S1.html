@@ -1,0 +1,539 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crimson Criminal S1 — Deep and Musu X FF Store</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="e14421e8cd7e9b45===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'whatsapp': '#25D366',
+        'on-whatsapp': '#04210E',
+        'success': '#22C55E',
+        'on-success': '#052E16',
+        'light-primary': '#B60059',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E30071',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#0056C5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#0F6DF3',
+        'light-on-secondary-container': '#FEFCFF',
+        'light-tertiary': '#006672',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#008190',
+        'light-on-tertiary-container': '#F7FEFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FEF7FF',
+        'light-on-background': '#201632',
+        'light-surface': '#FEF7FF',
+        'light-surface-dim': '#E3D3F9',
+        'light-surface-bright': '#FEF7FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9F0FF',
+        'light-surface-container': '#F5EAFF',
+        'light-surface-container-high': '#F0E3FF',
+        'light-surface-container-highest': '#EBDCFF',
+        'light-on-surface': '#201632',
+        'light-surface-variant': '#FFD9E1',
+        'light-on-surface-variant': '#5C3F46',
+        'light-outline': '#906E76',
+        'light-outline-variant': '#E5BCC5',
+        'light-inverse-surface': '#362B48',
+        'light-inverse-on-surface': '#F7EDFF',
+        'light-inverse-primary': '#FFB1C4',
+        'dark-primary': '#FFB1C4',
+        'dark-on-primary': '#65002E',
+        'dark-primary-container': '#FF4A8D',
+        'dark-on-primary-container': '#3F001A',
+        'dark-secondary': '#B0C6FF',
+        'dark-on-secondary': '#002D6E',
+        'dark-secondary-container': '#0068ED',
+        'dark-on-secondary-container': '#F2F3FF',
+        'dark-tertiary': '#00DAF3',
+        'dark-on-tertiary': '#00363D',
+        'dark-tertiary-container': '#009FB2',
+        'dark-on-tertiary-container': '#002024',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#180E29',
+        'dark-on-background': '#EBDCFF',
+        'dark-surface': '#180E29',
+        'dark-surface-dim': '#130924',
+        'dark-surface-bright': '#3F3451',
+        'dark-surface-container-lowest': '#130924',
+        'dark-surface-container-low': '#201632',
+        'dark-surface-container': '#241A36',
+        'dark-surface-container-high': '#2F2541',
+        'dark-surface-container-highest': '#3A304C',
+        'dark-on-surface': '#EBDCFF',
+        'dark-surface-variant': '#5C3F46',
+        'dark-on-surface-variant': '#E5BCC5',
+        'dark-outline': '#AC878F',
+        'dark-outline-variant': '#5C3F46',
+        'dark-inverse-surface': '#EBDCFF',
+        'dark-inverse-on-surface': '#362B48',
+        'dark-inverse-primary': '#BA005B',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Armata"', 'sans-serif'],
+        'headline': ['"Armata"', 'sans-serif'],
+        'title': ['"Ubuntu"', 'sans-serif'],
+        'body': ['"Ubuntu"', 'sans-serif'],
+        'label': ['"Ubuntu"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.25px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Armata:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }
+    .btn-winter-3d {
+      background: linear-gradient(180deg, rgba(220, 38, 38, 0.88) 0%, rgba(153, 27, 27, 0.94) 55%, rgba(105, 10, 18, 0.98) 100%);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(224, 242, 254, 0.5);
+      color: #FFFFFF;
+      box-shadow: 0 6px 0 #5C060E, 0 12px 24px rgba(0, 0, 0, 0.55), inset 0 1px 2px rgba(224, 242, 254, 0.75), inset 0 -3px 8px rgba(186, 230, 253, 0.22);
+      transition: transform 100ms ease-out, box-shadow 100ms ease-out, filter 100ms ease-out;
+    }
+    .btn-winter-3d:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 7px 0 #5C060E, 0 16px 28px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(224, 242, 254, 0.85), inset 0 -3px 10px rgba(186, 230, 253, 0.3);
+    }
+    .btn-winter-3d:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #5C060E, 0 4px 10px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(224, 242, 254, 0.5);
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body min-h-screen flex flex-col">
+
+  <!-- Shared App Header -->
+  <header class="sticky top-0 z-30 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-secondary-container dark:border-dark-secondary-container">
+    <div class="max-w-7xl mx-auto px-gutter-md md:px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+      <a href="../home-catalog/HomeCatalog.html" class="flex items-center gap-gutter-sm group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary dark:focus-visible:ring-dark-secondary rounded">
+        <span class="w-9 h-9 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center transition-transform duration-state-change ease-state-change group-hover:scale-105 shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">bolt</span>
+        </span>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tracking-tight leading-tight">DEEP &amp; MUSU X FF STORE</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary dark:text-dark-tertiary leading-tight">VERIFIED MARKETPLACE</span>
+        </div>
+      </a>
+
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-sm">
+        <a href="../home-catalog/HomeCatalog.html" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Browse IDs</span>
+        </a>
+        <a href="#reviews" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Verified Reviews</span>
+        </a>
+        <a href="#whatsapp-handoff" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Escrow Handoff</span>
+        </a>
+      </nav>
+
+      <div class="flex items-center gap-gutter-sm">
+        <span class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success text-on-success">
+          <span class="material-symbols-outlined text-label-sm" aria-hidden="true">verified_user</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">ESCROW ACTIVE</span>
+        </span>
+        <button id="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" class="md:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:border-light-secondary-container dark:hover:border-dark-secondary-container transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-menu" hidden class="md:hidden border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md py-gutter-md">
+      <nav aria-label="Mobile navigation" class="flex flex-col gap-gutter-xs">
+        <a href="../home-catalog/HomeCatalog.html" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Browse IDs</span>
+        </a>
+        <a href="#reviews" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Verified Reviews</span>
+        </a>
+        <a href="#whatsapp-handoff" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Escrow Handoff</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-7xl mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col gap-gutter-xl">
+
+    <!-- Back Breadcrumb -->
+    <div>
+      <a href="../home-catalog/HomeCatalog.html" class="inline-flex items-center gap-gutter-xs text-light-secondary dark:text-dark-secondary hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to Account Catalog</span>
+      </a>
+    </div>
+
+    <!-- Account Hero & Purchase Panel -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+      <!-- Left Media Showcase -->
+      <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+        <div class="relative rounded-md overflow-hidden border border-light-secondary-container dark:border-dark-secondary-container bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest aspect-video">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBOXNoB-zZ_ceVFXUqzE779b3kDoi-Wme7auI3SjX6cgrEi6tufDE332YhA5W5pS23p0jWZC7OZqgRsWxoRvQ40Hmy8iNB6OldylUwTdU-jeSrlZN1Ck0nQJvBqa7gO7T8Ig_wmw6utXeCOHEEf2UrCLVDkVZCi_t1pPT019st8Qa9CUUzhhnuNDuDJtBa1kzuwFOO7Ad6kqx40hkl9k3VH67bZ7YyN1BhTRrdSyKjBVW9gm8dtKsO7Lg" alt="Crimson Criminal S1 Free Fire account showcase" class="w-full h-full object-cover" data-stitch-original-src="3d5e67e8130ee57f===../../images/ff_card_crimson.jpg">
+          <div class="absolute top-4 left-4 flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="badge-level" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center px-gutter-sm py-1 rounded-sm bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">LVL 84</span>
+            </span>
+            <span data-component-id="badge-tier-gold" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-gutter-sm py-1 rounded-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">GRANDMASTER</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Rare Vault Highlights Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary dark:text-dark-tertiary">BUNDLE</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Red Criminal</span>
+          </div>
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary dark:text-dark-tertiary">OG ITEM</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Hip Hop S2 Cap</span>
+          </div>
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary dark:text-dark-tertiary">EVO GUNS</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">7 Maxed Lvl 7</span>
+          </div>
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-tertiary dark:text-dark-tertiary">DIAMONDS</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,450</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Purchase Panel -->
+      <aside class="lg:col-span-5 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-secondary-container dark:border-dark-secondary-container p-gutter-lg flex flex-col gap-gutter-lg">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <span data-component-id="badge-verified" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success text-on-success">
+              <span class="material-symbols-outlined text-label-sm" aria-hidden="true">verified</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">VERIFIED ESCROW</span>
+            </span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">IND SERVER</span>
+          </div>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface mt-gutter-xs text-balance">Crimson Criminal S1</h1>
+          <div class="flex items-center gap-gutter-sm">
+            <span id="account-uid" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary dark:text-dark-secondary tabular-nums">UID #2149084512</span>
+            <button id="copy-uid-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Copy account UID" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:border-light-secondary-container dark:hover:border-dark-secondary-container transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">content_copy</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-baseline justify-between gap-gutter-md">
+          <div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">ESCROW PRICE</span>
+            <span data-design-text-token="display-lg" class="font-mono text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">$185.00</span>
+          </div>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-tertiary dark:text-dark-tertiary">Clean Google Bind</span>
+        </div>
+
+        <button id="purchase-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="btn-winter-3d w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-4 rounded font-label font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary-container dark:focus-visible:ring-dark-secondary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">shopping_bag</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Purchase Account</span>
+        </button>
+
+        <ul class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+          <li class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">lock_open</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md">Full Gmail &amp; recovery code transfer via live call</span>
+          </li>
+          <li class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-title-md text-light-secondary dark:text-dark-secondary" aria-hidden="true">shield</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md">7-Day anti-recall escrow buyer protection</span>
+          </li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Full Profile Stats Section -->
+    <section aria-label="Full profile statistics" class="flex flex-col gap-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Full Profile Stats</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Verified lifetime Battle Royale &amp; Clash Squad combat telemetry.</p>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-gutter-md">
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ACCOUNT LEVEL</span>
+          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-secondary dark:text-dark-secondary tabular-nums">84</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">CURRENT RANK</span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-primary dark:text-dark-primary">Grandmaster</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">K/D RATIO</span>
+          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-tertiary dark:text-dark-tertiary tabular-nums">5.14</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">HEADSHOT RATE</span>
+          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-secondary dark:text-dark-secondary tabular-nums">71.2%</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">MATCHES PLAYED</span>
+          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">6,480</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">TOTAL BOOYAHS</span>
+          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">2,190</span>
+        </div>
+      </div>
+
+      <!-- Vault & Armory Summary -->
+      <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-secondary dark:text-dark-secondary">MAXED EVO WEAPONS (7)</span>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Cobra MP40 (Lvl 7), Blue Flame Draco AK (Lvl 7), Megalodon Alpha Scar, Destiny Guardian XM8, Draco M1014.</p>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-secondary dark:text-dark-secondary">RARE VAULT BUNDLES (420+)</span>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Top Criminal Red, Hip Hop S2 Cap, Samurai Zombified, Arctic Blue, Bunny Warrior, and 18 Elite Passes.</p>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-secondary dark:text-dark-secondary">PROFILE CREDIBILITY</span>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">48,210 Likes, 6x Grandmaster Banner, Maxed Guild Leader Tag, zero prior bans or strikes.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verified Feedback / Reviews Section -->
+    <section id="reviews" aria-label="Verified buyer feedback" class="flex flex-col gap-gutter-md">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+        <div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Verified Buyer Reviews</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Feedback from completed escrow transfers with this seller.</p>
+        </div>
+        <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">4.9 / 5.0 (142 Reviews)</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">@Rohan_FF</span>
+              <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success text-on-success">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">VERIFIED BUYER</span>
+              </span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              Paid via escrow and Arjun hopped on WhatsApp within 2 minutes. Changed the recovery email and 2FA live on call. Smooth handoff.
+            </p>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Purchased Heroic ID • 2 days ago</span>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">@KiraSniper</span>
+              <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success text-on-success">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">VERIFIED BUYER</span>
+              </span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              Every Evo gun level and bundle matched the listing 100%. Zero hidden recovery links, clean Google bind confirmed.
+            </p>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Purchased OG Veteran • 1 week ago</span>
+        </article>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">@AyanPlayz</span>
+              <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-success text-on-success">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">VERIFIED BUYER</span>
+              </span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              Fastest account purchase I have done. Seller walked me through securing the Gmail password and removing old devices.
+            </p>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Purchased Diamond ID • 2 weeks ago</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Post-Payment & Direct Owner WhatsApp Handoff Section -->
+    <section id="whatsapp-handoff" aria-label="Post-payment seller handoff" class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border-2 border-whatsapp p-gutter-lg md:p-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-center">
+      <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm bg-whatsapp text-on-whatsapp">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">POST-PAYMENT HANDOFF</span>
+          </span>
+          <span id="order-status-pill" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary tabular-nums">ORDER REF #BV-88412</span>
+        </div>
+
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Direct Owner Contact &amp; WhatsApp Transfer</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty">
+          Immediately after completing payment, use the direct WhatsApp button below with your Order Reference to connect with the verified account owner for live Gmail &amp; 2FA transfer.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md pt-gutter-sm">
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">VERIFIED OWNER</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Arjun &#34;Viper&#34; S.</span>
+          </div>
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">WHATSAPP DESK</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-secondary dark:text-dark-secondary tabular-nums">+91 98765 43210</span>
+          </div>
+          <div class="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">SELLER ID</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">#BV-SELLER-09</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 flex flex-col gap-gutter-md rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Ready for Live Bind Transfer</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-tertiary dark:text-dark-tertiary">~3 MIN REPLY</span>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Pre-filled message: &#34;Hi Arjun, I completed payment for Crimson Criminal S1 (UID #2149084512, Order #BV-88412). Ready for bind transfer.&#34;
+        </p>
+        <a href="#whatsapp-handoff" data-component-id="button-whatsapp" data-component-type="button" data-component-variant="with-icon" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-4 rounded bg-whatsapp text-on-whatsapp font-label font-bold transition-transform transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-secondary-container dark:focus-visible:ring-dark-secondary-container">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chat</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Connect on WhatsApp</span>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Shared Footer -->
+  <footer class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-t border-light-outline-variant dark:border-dark-outline-variant mt-auto">
+    <div class="max-w-7xl mx-auto px-gutter-md md:px-page-margin py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface shrink-0">DEEP &amp; MUSU X FF STORE</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Escrow-Protected Free Fire Marketplace</span>
+      </div>
+      <div class="flex items-center gap-gutter-lg">
+        <a href="../home-catalog/HomeCatalog.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">Catalog</span>
+        </a>
+        <a href="AccountDetail.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">Account Detail</span>
+        </a>
+        <a href="#whatsapp-handoff" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">WhatsApp Desk</span>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var menuBtn = document.getElementById('mobile-menu-btn');
+      var mobileMenu = document.getElementById('mobile-menu');
+      if (menuBtn && mobileMenu) {
+        menuBtn.addEventListener('click', function () {
+          var isHidden = mobileMenu.hasAttribute('hidden');
+          if (isHidden) {
+            mobileMenu.removeAttribute('hidden');
+            menuBtn.setAttribute('aria-expanded', 'true');
+          } else {
+            mobileMenu.setAttribute('hidden', '');
+            menuBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      var purchaseBtn = document.getElementById('purchase-btn');
+      var handoffSection = document.getElementById('whatsapp-handoff');
+      if (purchaseBtn && handoffSection) {
+        purchaseBtn.addEventListener('click', function () {
+          handoffSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
+
+      var copyBtn = document.getElementById('copy-uid-btn');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          copyBtn.setAttribute('aria-label', 'UID copied');
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText('2149084512').catch(function () {});
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
