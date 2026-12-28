@@ -25,6 +25,7 @@ import {
 import type { AccountReview, AccountTier, FreeFireAccount } from '../shared/types';
 import { AccountImage } from './AccountImage';
 import { CustomerFeedbackSection } from './CustomerFeedbackSection';
+import { AccountCardsSkeleton } from './PageSkeleton';
 
 interface HomeCatalogProps {
   accounts: FreeFireAccount[];
@@ -275,49 +276,27 @@ export function HomeCatalog({
           </div>
         )}
 
-        {/* Loading Skeleton Grid (connected strictly to real fetch state) */}
-        {isLoading && (
-          <div
-            aria-label="Loading account cards"
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
-          >
-            {[0, 1, 2, 3].map((slot) => (
-              <div
-                key={slot}
-                className="rounded-2xl bg-card border border-cyan/20 overflow-hidden flex flex-col shadow-xl"
-              >
-                <div className="aspect-video skeleton-shimmer" />
-                <div className="p-4 flex flex-col gap-3 flex-1">
-                  <div className="h-5 w-2/3 rounded skeleton-shimmer" />
-                  <div className="h-3.5 w-1/2 rounded skeleton-shimmer" />
-                  <div className="h-12 w-full rounded skeleton-shimmer" />
-                  <div className="grid grid-cols-2 gap-2 pt-2">
-                    <div className="h-10 rounded skeleton-shimmer" />
-                    <div className="h-10 rounded skeleton-shimmer" />
-                  </div>
-                </div>
-                <div className="px-4 py-3 bg-bg-secondary/60 border-t border-cyan/15 flex items-center justify-between">
-                  <div className="h-6 w-20 rounded skeleton-shimmer" />
-                  <div className="h-9 w-24 rounded skeleton-shimmer" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* Loading Skeleton Grid (frosted violet glass shimmer) */}
+        {isLoading && <AccountCardsSkeleton count={4} />}
 
         {/* Live Account Cards Grid */}
         {!isLoading && !error && filteredAccounts.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch">
-            {filteredAccounts.map((account) => (
-              <AccountCard
+            {filteredAccounts.map((account, idx) => (
+              <div
                 key={account.id}
-                account={account}
-                countdownRemainingMs={
-                  account.status === 'Sold' ? getSoldOutRemainingMs(account, nowMs) : null
-                }
-                onSelect={() => onSelectAccount(account.id)}
-                onPurchase={() => onQuickPurchase(account.id)}
-              />
+                className="card-fade-in h-full"
+                style={{ animationDelay: `${Math.min(idx * 55, 330)}ms` }}
+              >
+                <AccountCard
+                  account={account}
+                  countdownRemainingMs={
+                    account.status === 'Sold' ? getSoldOutRemainingMs(account, nowMs) : null
+                  }
+                  onSelect={() => onSelectAccount(account.id)}
+                  onPurchase={() => onQuickPurchase(account.id)}
+                />
+              </div>
             ))}
           </div>
         )}
@@ -503,8 +482,8 @@ export function AccountCard({
         <button
           type="button"
           onClick={onSelect}
-          className={`relative aspect-video w-full rounded-xl overflow-hidden border bg-bg-secondary block text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan ${
-            isSoldOut ? 'border-danger/55' : 'border-cyan/40'
+          className={`relative aspect-video w-full rounded-2xl overflow-hidden border bg-bg-secondary/50 block text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple/70 ${
+            isSoldOut ? 'border-danger/55' : 'border-purple/30'
           }`}
         >
           <AccountImage
@@ -596,16 +575,16 @@ export function AccountCard({
 
         {/* Special / Evo / Bundle Highlights */}
         <div className="grid grid-cols-2 gap-2 text-left">
-          <div className="rounded-lg bg-bg-secondary/90 border border-cyan/15 px-2.5 py-2 min-w-0">
-            <span className="font-label text-label-sm text-text-secondary block truncate">
+          <div className="rounded-xl glass-tile px-2.5 py-2 min-w-0">
+            <span className="font-label text-label-sm text-text-secondary/90 block truncate">
               {account.vaultHighlights.bundleLabel ?? 'BUNDLE'}
             </span>
             <span className="font-title text-body-sm font-semibold text-text-primary block truncate">
               {account.vaultHighlights.bundle}
             </span>
           </div>
-          <div className="rounded-lg bg-bg-secondary/90 border border-purple/20 px-2.5 py-2 min-w-0">
-            <span className="font-label text-label-sm text-text-secondary block truncate">
+          <div className="rounded-xl glass-tile px-2.5 py-2 min-w-0">
+            <span className="font-label text-label-sm text-text-secondary/90 block truncate">
               {account.vaultHighlights.evoGunsLabel ?? 'WEAPONS'}
             </span>
             <span className="font-title text-body-sm font-semibold text-text-primary block truncate">
@@ -615,7 +594,7 @@ export function AccountCard({
         </div>
 
         {/* Stat Strip */}
-        <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-cyan/15">
+        <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-purple/15">
           <div>
             <span className="font-label text-label-sm text-text-secondary block">
               {account.profileStatsOverride?.cardStat1Label ?? 'LIKES'}
@@ -636,7 +615,7 @@ export function AccountCard({
       </div>
 
       {/* Footer Price + Actions */}
-      <footer className="px-4 py-3 bg-bg-secondary/90 border-t border-cyan/20 flex items-center justify-between gap-2">
+      <footer className="px-4 py-3 glass-footer flex items-center justify-between gap-2">
         <span
           className={`font-mono text-mono-lg tabular-nums shrink-0 ${
             isSoldOut ? 'text-text-secondary line-through' : 'text-text-primary'
@@ -648,7 +627,7 @@ export function AccountCard({
           <button
             type="button"
             onClick={onSelect}
-            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-card-elevated border border-cyan/35 text-text-primary hover:border-cyan hover:text-cyan transition-all font-label text-label-sm whitespace-nowrap cursor-pointer"
+            className="glass-btn inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-text-primary hover:text-white transition-all font-label text-label-sm whitespace-nowrap cursor-pointer"
           >
             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Details</span>
@@ -657,7 +636,7 @@ export function AccountCard({
             <button
               type="button"
               disabled
-              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-danger/20 border border-danger/50 text-dark-error font-label text-label-sm font-bold whitespace-nowrap cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-danger/20 border border-danger/50 text-dark-error font-label text-label-sm font-bold whitespace-nowrap cursor-not-allowed"
             >
               <span>Sold Out</span>
             </button>
@@ -665,7 +644,7 @@ export function AccountCard({
             <button
               type="button"
               onClick={onPurchase}
-              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-cyan text-bg-main font-label text-label-sm font-bold hover:brightness-110 transition-all shadow-[0_0_12px_rgba(0,200,255,0.28)] whitespace-nowrap cursor-pointer"
+              className="glass-buy-btn inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl font-label text-label-sm font-bold transition-all whitespace-nowrap cursor-pointer"
             >
               <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Buy</span>

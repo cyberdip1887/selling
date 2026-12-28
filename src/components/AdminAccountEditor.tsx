@@ -12,27 +12,36 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { TIER_OPTIONS } from '../data/accounts';
+import { ACCOUNTS, TIER_OPTIONS } from '../data/accounts';
+import {
+  createAccountInCloud,
+  deleteAccountInCloud,
+  formatCloudError,
+  normalizeWhatsappDigits,
+  slugifyAccountId,
+  updateAccountInCloud,
+  uploadMediaToCloud,
+} from '../lib/storeDb';
 import { formatCountdown, getSoldOutRemainingMs } from '../shared/soldStatus';
 import type {
   AccountStatus,
   AccountTier,
   FreeFireAccount,
 } from '../shared/types';
+import { SmartImg } from './SmartImg';
 
 interface AdminAccountEditorProps {
   token: string;
+  actor?: string;
   accounts: FreeFireAccount[];
   initialAccountId: string;
+  onAccountUpdated?: (updated: FreeFireAccount) => void;
   onRefreshAll: () => Promise<void>;
   onAuthExpired: () => void;
 }
 
-const ALLOWED_DIRECT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|bmp|gif|avif|heic|heif)$/i;
-const DIRECT_UPLOAD_MAX_BYTES = 3.5 * 1024 * 1024;
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const STATUS_OPTIONS: AccountStatus[] = ['Available', 'Reserved', 'Sold', 'Archived'];
 
 function isLikelyImageFile(file: File): boolean {
@@ -43,72 +52,19 @@ function isLikelyImageFile(file: File): boolean {
   return false;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function prepareImageDataUrl(file: File): Promise<string> {
-  if (!isLikelyImageFile(file)) {
-    throw new Error('Please choose a valid image screenshot (JPEG, PNG, or WebP).');
-  }
-  if (file.size > MAX_INPUT_BYTES) {
-    throw new Error(`"${file.name}" is too large (max 20 MB).`);
-  }
-
-  const rawDataUrl = await readFileAsDataUrl(file);
-  const needsConversion = !ALLOWED_DIRECT_TYPES.has(file.type.toLowerCase());
-  const needsResize = file.size > DIRECT_UPLOAD_MAX_BYTES;
-
-  if (!needsConversion && !needsResize) {
-    return rawDataUrl;
-  }
-
-  // Resize/re-encode oversized or mobile-format screenshots to clean JPEG
-  return new Promise<string>((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const maxDim = 1920;
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
-        if (!width || !height) {
-          resolve(rawDataUrl);
-          return;
-        }
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(rawDataUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.88);
-        resolve(compressed);
-      } catch {
-        resolve(rawDataUrl);
+function computeNextIdNo(accounts: FreeFireAccount[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /#?\s*ID[-\s]*(\d+)/i.exec(acc.seller?.sellerId || '');
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (!Number.isNaN(parsed) && parsed > maxNum) {
+        maxNum = parsed;
       }
-    };
-    img.onerror = () => {
-      if (needsConversion) {
-        reject(new Error('Could not process this image format. Please upload a JPG, PNG, or WebP screenshot.'));
-      } else {
-        resolve(rawDataUrl);
-      }
-    };
-    img.src = rawDataUrl;
-  });
+    }
+  }
+  const nextNum = maxNum > 0 ? maxNum + 1 : accounts.length + 1;
+  return `#ID-${String(Math.max(1, nextNum)).padStart(2, '0')}`;
 }
 
 interface EditorFormState {
@@ -119,6 +75,9 @@ interface EditorFormState {
   level: string;
   price: string;
   status: AccountStatus;
+  sellerId: string;
+  sellerName: string;
+  whatsappDisplay: string;
   bindType: string;
   bindTransferNote: string;
   shortDescription: string;
@@ -145,6 +104,9 @@ function accountToForm(acc: FreeFireAccount): EditorFormState {
     level: String(acc.level),
     price: String(acc.price),
     status: acc.status || 'Available',
+    sellerId: acc.seller?.sellerId || '',
+    sellerName: acc.seller?.name || 'Dip',
+    whatsappDisplay: acc.seller?.phoneDisplay || '8695119855',
     bindType: acc.bindType,
     bindTransferNote: acc.bindTransferNote,
     shortDescription: acc.shortDescription,
@@ -163,7 +125,7 @@ function accountToForm(acc: FreeFireAccount): EditorFormState {
   };
 }
 
-function emptyNewForm(): EditorFormState {
+function emptyNewForm(nextIdNo = '#ID-01'): EditorFormState {
   return {
     title: '',
     uid: '',
@@ -172,6 +134,9 @@ function emptyNewForm(): EditorFormState {
     level: '',
     price: '',
     status: 'Available',
+    sellerId: nextIdNo,
+    sellerName: 'Dip',
+    whatsappDisplay: '8695119855',
     bindType: 'Google Bind',
     bindTransferNote: 'Clean Google bind — live email, password, and 2FA change during escrow call.',
     shortDescription: '',
@@ -191,17 +156,17 @@ function emptyNewForm(): EditorFormState {
 }
 
 export function AdminAccountEditor({
-  token,
+  actor = 'Store Admin',
   accounts,
   initialAccountId,
+  onAccountUpdated,
   onRefreshAll,
-  onAuthExpired,
 }: AdminAccountEditorProps) {
   const [mode, setMode] = useState<'edit' | 'create'>('edit');
   const [selectedId, setSelectedId] = useState<string>(initialAccountId || accounts[0]?.id || '');
   const [form, setForm] = useState<EditorFormState>(() => {
     const target = accounts.find((a) => a.id === initialAccountId) || accounts[0];
-    return target ? accountToForm(target) : emptyNewForm();
+    return target ? accountToForm(target) : emptyNewForm(computeNextIdNo(accounts));
   });
 
   // Replacement options when adding a new account
@@ -245,38 +210,14 @@ export function AdminAccountEditor({
   }, [mode, selectedAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const uploadSingleImage = async (file: File): Promise<string | null> => {
-    const dataUrl = await prepareImageDataUrl(file);
-    const approxBytes = Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
-    if (approxBytes > MAX_UPLOAD_BYTES) {
-      throw new Error(`"${file.name}" is still over 8 MB after optimization. Please crop or compress it.`);
+    if (!isLikelyImageFile(file)) {
+      throw new Error('Please choose a valid image screenshot (JPEG, PNG, or WebP).');
     }
-
-    const res = await fetch('/api/admin/upload', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ dataUrl }),
-    });
-    if (res.status === 401) {
-      onAuthExpired();
-      return null;
+    if (file.size > MAX_INPUT_BYTES) {
+      throw new Error(`"${file.name}" is too large (max 20 MB).`);
     }
-    const rawText = await res.text();
-    let data: { storedUrl?: string; error?: string } = {};
-    try {
-      data = rawText ? (JSON.parse(rawText) as { storedUrl?: string; error?: string }) : {};
-    } catch {
-      data = {};
-    }
-    if (!res.ok || !data.storedUrl) {
-      if (res.status === 413) {
-        throw new Error('Image is too large for upload. Please try a smaller screenshot.');
-      }
-      throw new Error(data.error || `Upload failed (HTTP ${res.status}). Please retry.`);
-    }
-    return data.storedUrl;
+    const storedRef = await uploadMediaToCloud(file, 'account');
+    return storedRef;
   };
 
   const persistAccountPhotos = async (
@@ -284,30 +225,21 @@ export function AdminAccountEditor({
     nextMainUrl: string,
     nextAdditionalUrls: string[]
   ): Promise<boolean> => {
+    const existing = accounts.find((a) => a.id === accountId);
+    if (!existing) return false;
     try {
-      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(accountId)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fullEdit: true,
-          approvedFields: ['imageUrl', 'additionalImages'],
-          updates: {
-            imageUrl: nextMainUrl,
-            additionalImages: nextAdditionalUrls,
-          },
-        }),
-      });
-      if (res.status === 401) {
-        onAuthExpired();
-        return false;
-      }
-      if (!res.ok) return false;
-      await onRefreshAll();
+      const next: FreeFireAccount = {
+        ...existing,
+        imageUrl: nextMainUrl,
+        additionalImages: nextAdditionalUrls,
+      };
+      const saved = await updateAccountInCloud(existing, next, ['imageUrl', 'additionalImages'], actor);
+      onAccountUpdated?.(saved);
       return true;
-    } catch {
+    } catch (err) {
+      const msg = `Could not save photo changes to cloud storage: ${formatCloudError(err)}`;
+      setPhotoError(msg);
+      setError(msg);
       return false;
     }
   };
@@ -339,7 +271,7 @@ export function AdminAccountEditor({
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Upload failed. Please retry.';
+      const msg = formatCloudError(err) || 'Upload failed. Please retry.';
       setPhotoError(msg);
       setError(msg);
     } finally {
@@ -363,7 +295,7 @@ export function AdminAccountEditor({
           if (storedUrl) uploaded.push(storedUrl);
         } catch (err) {
           if (!firstErr) {
-            firstErr = err instanceof Error ? err.message : 'Failed to upload screenshot.';
+            firstErr = formatCloudError(err) || 'Failed to upload screenshot.';
           }
         }
       }
@@ -444,7 +376,7 @@ export function AdminAccountEditor({
     setLastCreatedTitle(null);
     setConfirmDeleteId(null);
     setReplaceAccountId('');
-    setForm(emptyNewForm());
+    setForm(emptyNewForm(computeNextIdNo(accounts)));
     window.setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
@@ -498,155 +430,200 @@ export function AdminAccountEditor({
     setSaving(true);
     try {
       if (mode === 'create') {
-        const res = await fetch('/api/admin/accounts', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+        const baseSlug = slugifyAccountId(form.title);
+        const existingIds = new Set(accounts.map((a) => a.id));
+        const newId = existingIds.has(baseSlug) ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+        const computedIdNo =
+          !form.sellerId.trim() || form.sellerId.trim().toLowerCase() === 'auto'
+            ? computeNextIdNo(accounts)
+            : form.sellerId.trim();
+        const ownerName = form.sellerName.trim() || 'Dip';
+        const waDisplay = form.whatsappDisplay.trim() || '8695119855';
+
+        const newAccount: FreeFireAccount = {
+          id: newId,
+          title: form.title.trim(),
+          uid: form.uid.replace(/[^0-9]/g, ''),
+          server: form.server.trim() || 'IND',
+          tier: form.tier,
+          tierBadgeStyle: form.tier === 'Grandmaster' || form.tier === 'OG Veteran' ? 'primary' : 'tertiary',
+          level: parsedLevel,
+          price: parsedPrice,
+          status: form.status,
+          ...(form.status === 'Sold' ? { soldAt: new Date().toISOString() } : {}),
+          shortDescription: form.shortDescription.trim(),
+          kdRatio: form.likes.trim() || 'Verified',
+          headshotRate: form.rank.trim() || form.tier,
+          matchesPlayed: form.gold.trim() || '0',
+          totalBooyahs: form.diamonds.trim() || '0+',
+          bindType: form.bindType.trim() || 'Google Bind',
+          bindTransferNote:
+            form.bindTransferNote.trim() ||
+            'Clean Google bind — live email, password, and 2FA change during escrow call.',
+          imageUrl: form.imageUrl || ACCOUNTS[0].imageUrl,
+          additionalImages: form.additionalImages.filter((u) => u && u !== form.imageUrl).slice(0, 20),
+          imageAlt: `${form.title.trim()} Free Fire profile screenshot`,
+          fallbackGradient: 'from-cyan/20 via-bg-card to-purple/20',
+          tags: [form.tier.toLowerCase(), form.server.toLowerCase(), form.title.trim().toLowerCase()].filter(Boolean),
+          vaultHighlights: {
+            bundle: form.bundle.trim() || 'Featured Set',
+            ogItem: form.veteranStatus.trim() || 'Verified',
+            evoGuns: form.evoGuns.trim() || 'Armory Listed',
+            diamonds: form.diamonds.trim() || '0+',
           },
-          body: JSON.stringify({
-            title: form.title,
-            uid: form.uid,
-            server: form.server,
-            tier: form.tier,
-            level: parsedLevel,
-            price: parsedPrice,
-            status: form.status,
-            bindType: form.bindType,
-            bindTransferNote: form.bindTransferNote,
-            shortDescription: form.shortDescription,
-            likes: form.likes,
-            rank: form.rank,
-            gold: form.gold,
-            badge: form.veteranStatus || 'Verified',
-            imageUrl: form.imageUrl || undefined,
-            additionalImages: form.additionalImages,
-            vaultHighlights: {
-              bundle: form.bundle || 'Featured Set',
-              ogItem: form.veteranStatus || 'Verified',
-              evoGuns: form.evoGuns || 'Armory Listed',
-              diamonds: form.diamonds || '0+',
-            },
-            armory: {
-              evoDetails: form.evoDetails,
-              bundlesDetails: form.bundlesDetails,
-              credibilityDetails: form.credibilityDetails,
-            },
-            replaceAccountId: replaceAccountId || undefined,
-            replaceMode: replaceAccountId ? replaceMode : undefined,
-          }),
-        });
-        if (res.status === 401) {
-          onAuthExpired();
-          return;
-        }
-        const rawText = await res.text();
-        let data: { account?: FreeFireAccount; error?: string } = {};
-        try {
-          data = rawText ? (JSON.parse(rawText) as { account?: FreeFireAccount; error?: string }) : {};
-        } catch {
-          data = {};
-        }
-        if (!res.ok || !data.account) {
-          setError(data.error || `Could not create the new account listing (HTTP ${res.status}).`);
-          return;
-        }
-        await onRefreshAll();
-        setSelectedId(data.account.id);
-        setForm(accountToForm(data.account));
+          profileStatsOverride: {
+            cardStat1Label: 'Likes',
+            cardStat1Value: form.likes.trim() || '0',
+            cardStat2Label: 'Rank',
+            cardStat2Value: form.rank.trim() || form.tier,
+            detailStat3Label: 'Level',
+            detailStat3Value: String(parsedLevel),
+            detailStat4Label: 'Gold',
+            detailStat4Value: form.gold.trim() || '0',
+            detailStat5Label: 'Diamonds',
+            detailStat5Value: form.diamonds.trim() || '0+',
+            detailStat6Label: 'Veteran',
+            detailStat6Value: form.veteranStatus.trim() || 'Verified',
+          },
+          armory: {
+            evoTitle: 'Weapons & Evo Guns',
+            evoDetails: form.evoDetails.trim(),
+            bundlesTitle: 'Bundles & Rare Outfits',
+            bundlesDetails: form.bundlesDetails.trim(),
+            credibilityTitle: 'Guild & Bio / Credibility',
+            credibilityDetails: form.credibilityDetails.trim(),
+          },
+          seller: {
+            name: ownerName,
+            phoneDisplay: waDisplay,
+            phoneDigits: normalizeWhatsappDigits(waDisplay),
+            sellerId: computedIdNo,
+            replyTime: '~3 MIN REPLY',
+            defaultOrderRef: `#BV-${Math.floor(10000 + Math.random() * 89999)}`,
+          },
+        };
+
+        const replaceAcc = replaceAccountId ? accounts.find((a) => a.id === replaceAccountId) : undefined;
+        const created = await createAccountInCloud(
+          newAccount,
+          actor,
+          replaceAcc ? { account: replaceAcc, mode: replaceMode } : undefined
+        );
+        onAccountUpdated?.(created);
+        void onRefreshAll();
+        setSelectedId(created.id);
+        setForm(accountToForm(created));
         setMode('edit');
         setReplaceAccountId('');
         setPhotoNotice(null);
-        setLastCreatedTitle(data.account.title);
+        setLastCreatedTitle(created.title);
         setNotice(
-          replaceAccountId
-            ? `New listing "${data.account.title}" published live and old account updated!`
-            : `New listing "${data.account.title}" published live to the customer store!`
+          replaceAcc
+            ? `New listing "${created.title}" saved permanently and old account updated!`
+            : `New listing "${created.title}" saved permanently to cloud storage!`
         );
       } else if (selectedAccount) {
-        const res = await fetch(`/api/admin/accounts/${selectedAccount.id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+        const computedIdNo =
+          !form.sellerId.trim() || form.sellerId.trim().toLowerCase() === 'auto'
+            ? computeNextIdNo(accounts.filter((a) => a.id !== selectedAccount.id))
+            : form.sellerId.trim();
+        const ownerName = form.sellerName.trim() || 'Dip';
+        const waDisplay = form.whatsappDisplay.trim() || '8695119855';
+
+        const updated: FreeFireAccount = {
+          ...selectedAccount,
+          title: form.title.trim(),
+          uid: form.uid.replace(/[^0-9]/g, ''),
+          server: form.server.trim() || selectedAccount.server,
+          tier: form.tier,
+          tierBadgeStyle: form.tier === 'Grandmaster' || form.tier === 'OG Veteran' ? 'primary' : 'tertiary',
+          level: parsedLevel || selectedAccount.level,
+          price: parsedPrice,
+          status: form.status,
+          bindType: form.bindType.trim(),
+          bindTransferNote: form.bindTransferNote.trim(),
+          shortDescription: form.shortDescription.trim(),
+          kdRatio: form.likes.trim() || selectedAccount.kdRatio,
+          headshotRate: form.rank.trim() || selectedAccount.headshotRate,
+          imageUrl: form.imageUrl,
+          additionalImages: form.additionalImages.filter((u) => u && u !== form.imageUrl).slice(0, 20),
+          vaultHighlights: {
+            ...selectedAccount.vaultHighlights,
+            bundle: form.bundle.trim(),
+            evoGuns: form.evoGuns.trim(),
+            ogItem: form.veteranStatus.trim(),
+            diamonds: form.diamonds.trim(),
           },
-          body: JSON.stringify({
-            fullEdit: true,
-            approvedFields: [
-              'title',
-              'uid',
-              'server',
-              'tier',
-              'level',
-              'price',
-              'status',
-              'bindType',
-              'bindTransferNote',
-              'shortDescription',
-              'likes',
-              'rank',
-              'gold',
-              'diamonds',
-              'bundle',
-              'evoGuns',
-              'veteranStatus',
-              'evoDetails',
-              'bundlesDetails',
-              'credibilityDetails',
-              'imageUrl',
-              'additionalImages',
-            ],
-            updates: {
-              ...form,
-              level: parsedLevel || selectedAccount.level,
-              price: parsedPrice,
-            },
-          }),
-        });
-        if (res.status === 401) {
-          onAuthExpired();
-          return;
+          profileStatsOverride: {
+            cardStat1Label: selectedAccount.profileStatsOverride?.cardStat1Label || 'Likes',
+            cardStat1Value: form.likes.trim(),
+            cardStat2Label: selectedAccount.profileStatsOverride?.cardStat2Label || 'Rank',
+            cardStat2Value: form.rank.trim(),
+            detailStat3Label: selectedAccount.profileStatsOverride?.detailStat3Label || 'Level',
+            detailStat3Value: String(parsedLevel || selectedAccount.level),
+            detailStat4Label: selectedAccount.profileStatsOverride?.detailStat4Label || 'Gold',
+            detailStat4Value: form.gold.trim(),
+            detailStat5Label: selectedAccount.profileStatsOverride?.detailStat5Label || 'Diamonds',
+            detailStat5Value: form.diamonds.trim(),
+            detailStat6Label: selectedAccount.profileStatsOverride?.detailStat6Label || 'Veteran',
+            detailStat6Value: form.veteranStatus.trim(),
+          },
+          armory: {
+            ...selectedAccount.armory,
+            evoDetails: form.evoDetails.trim(),
+            bundlesDetails: form.bundlesDetails.trim(),
+            credibilityDetails: form.credibilityDetails.trim(),
+          },
+          seller: {
+            ...selectedAccount.seller,
+            name: ownerName,
+            phoneDisplay: waDisplay,
+            phoneDigits: normalizeWhatsappDigits(waDisplay),
+            sellerId: computedIdNo,
+          },
+        };
+        if (form.status === 'Sold') {
+          updated.soldAt = selectedAccount.soldAt || new Date().toISOString();
+        } else {
+          delete updated.soldAt;
         }
-        const rawText = await res.text();
-        let data: { account?: FreeFireAccount; error?: string } = {};
-        try {
-          data = rawText ? (JSON.parse(rawText) as { account?: FreeFireAccount; error?: string }) : {};
-        } catch {
-          data = {};
-        }
-        if (!res.ok || !data.account) {
-          setError(data.error || `Failed to save account changes (HTTP ${res.status}).`);
-          return;
-        }
-        await onRefreshAll();
+
+        const saved = await updateAccountInCloud(
+          selectedAccount,
+          updated,
+          [
+            'title', 'uid', 'server', 'tier', 'level', 'price', 'status',
+            'sellerId', 'sellerName', 'whatsappDisplay', 'bindType', 'shortDescription',
+            'likes', 'rank', 'gold', 'diamonds', 'bundle', 'evoGuns', 'veteranStatus',
+            'evoDetails', 'bundlesDetails', 'credibilityDetails', 'imageUrl', 'additionalImages',
+          ],
+          actor
+        );
+        onAccountUpdated?.(saved);
+        setForm(accountToForm(saved));
         setPhotoNotice(null);
-        setNotice(`Saved "${data.account.title}" — customer store updated automatically!`);
+        setNotice(`Saved "${saved.title}" permanently — will stay updated after refresh!`);
       }
-    } catch {
-      setError('Network error while saving changes. Please retry.');
+    } catch (err) {
+      const detail = formatCloudError(err);
+      setError(
+        detail.includes('too large')
+          ? detail
+          : `Could not save changes to cloud storage: ${detail}`
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (accId: string) => {
+    const target = accounts.find((a) => a.id === accId);
+    if (!target) return;
     setDeleting(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/accounts/${accId}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        onAuthExpired();
-        return;
-      }
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(data.error || 'Failed to delete account.');
-        return;
-      }
+      await deleteAccountInCloud(target, actor);
       setConfirmDeleteId(null);
       await onRefreshAll();
       const remaining = accounts.filter((a) => a.id !== accId);
@@ -657,8 +634,8 @@ export function AdminAccountEditor({
         handleStartCreate();
       }
       setNotice('Old account removed (saved in Audit Log so you can restore it anytime).');
-    } catch {
-      setError('Network error while deleting account.');
+    } catch (err) {
+      setError(`Could not delete account from cloud storage: ${formatCloudError(err)}`);
     } finally {
       setDeleting(false);
     }
@@ -671,38 +648,24 @@ export function AdminAccountEditor({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(acc.id)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fullEdit: true,
-          approvedFields: ['status'],
-          updates: { status: nextStatus },
-        }),
-      });
-      if (res.status === 401) {
-        onAuthExpired();
-        return;
+      const next: FreeFireAccount = { ...acc, status: nextStatus };
+      if (nextStatus === 'Sold') {
+        next.soldAt = new Date().toISOString();
+      } else {
+        delete next.soldAt;
       }
-      const data = (await res.json()) as { account?: FreeFireAccount; error?: string };
-      if (!res.ok || !data.account) {
-        setError(data.error || `Failed to mark "${acc.title}" as ${nextStatus}.`);
-        return;
-      }
+      const saved = await updateAccountInCloud(acc, next, ['status'], actor);
+      onAccountUpdated?.(saved);
       if (mode === 'edit' && selectedAccount?.id === acc.id) {
         setForm((prev) => ({ ...prev, status: nextStatus }));
       }
-      await onRefreshAll();
       setNotice(
         nextStatus === 'Sold'
-          ? `"${acc.title}" marked SOLD OUT — buyer card now shows the Sold Out overlay live!`
-          : `"${acc.title}" marked Available again — buyers can now purchase it live!`
+          ? `"${acc.title}" marked SOLD OUT permanently!`
+          : `"${acc.title}" marked Available permanently!`
       );
-    } catch {
-      setError('Network error while updating Sold Out status.');
+    } catch (err) {
+      setError(`Could not update Sold Out status in cloud storage: ${formatCloudError(err)}`);
     } finally {
       setTogglingSoldId(null);
     }
@@ -762,7 +725,7 @@ export function AdminAccountEditor({
                   className="w-full text-left p-2.5 flex items-center gap-3 cursor-pointer"
                 >
                   <div className="relative w-16 h-11 rounded-lg overflow-hidden border border-cyan/25 shrink-0">
-                    <img
+                    <SmartImg
                       src={acc.imageUrl}
                       alt={acc.title}
                       className={`w-full h-full object-cover ${isSold ? 'grayscale opacity-60' : ''}`}
@@ -783,7 +746,9 @@ export function AdminAccountEditor({
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-text-secondary mt-0.5">
-                      <span className="truncate">#{acc.uid}</span>
+                      <span className="truncate">
+                        {acc.seller?.sellerId ? `${acc.seller.sellerId} · ` : ''}#{acc.uid}
+                      </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="inline-flex items-center gap-0.5 text-purple">
                           <Images className="w-3 h-3" aria-hidden="true" />
@@ -1126,7 +1091,7 @@ export function AdminAccountEditor({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {form.imageUrl && (
                 <div className="relative aspect-video rounded-lg overflow-hidden border-2 border-cyan bg-bg-main">
-                  <img
+                  <SmartImg
                     key={form.imageUrl}
                     src={form.imageUrl}
                     alt="Primary screenshot"
@@ -1164,7 +1129,7 @@ export function AdminAccountEditor({
                   key={url}
                   className="relative aspect-video rounded-lg overflow-hidden border border-purple/40 bg-bg-main"
                 >
-                  <img src={url} alt="Gallery screenshot" className="w-full h-full object-cover" />
+                  <SmartImg src={url} alt="Gallery screenshot" className="w-full h-full object-cover" />
                   <button
                     type="button"
                     title="Set as main screenshot"
@@ -1408,6 +1373,69 @@ export function AdminAccountEditor({
               className={inputClass}
             />
           </label>
+        </div>
+
+        {/* Owner, WhatsApp Desk & ID No */}
+        <div className="rounded-xl bg-bg-secondary/65 border border-cyan/20 p-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-label-md text-text-primary">
+              Owner, WhatsApp Desk &amp; ID No
+            </span>
+            <span className="font-body text-[12px] text-text-secondary">
+              Shown in the WhatsApp handoff section on the buyer ID page.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="admin-id-no-input" className={labelClass}>
+                  ID No (Auto / Manual)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pool =
+                      mode === 'edit' && selectedAccount
+                        ? accounts.filter((a) => a.id !== selectedAccount.id)
+                        : accounts;
+                    setForm((p) => ({ ...p, sellerId: computeNextIdNo(pool) }));
+                  }}
+                  className="px-2 py-0.5 rounded bg-cyan/15 border border-cyan/40 text-cyan hover:bg-cyan hover:text-bg-main font-mono text-[10px] font-bold transition-colors cursor-pointer"
+                >
+                  Auto
+                </button>
+              </div>
+              <input
+                id="admin-id-no-input"
+                type="text"
+                value={form.sellerId}
+                onChange={(e) => setForm((p) => ({ ...p, sellerId: e.target.value }))}
+                placeholder="e.g. #ID-01 (blank = auto)"
+                className={inputClass + ' font-mono'}
+              />
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className={labelClass}>Verified Owner</span>
+              <input
+                type="text"
+                value={form.sellerName}
+                onChange={(e) => setForm((p) => ({ ...p, sellerName: e.target.value }))}
+                placeholder="Dip"
+                className={inputClass}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className={labelClass}>WhatsApp Desk</span>
+              <input
+                type="text"
+                inputMode="tel"
+                value={form.whatsappDisplay}
+                onChange={(e) => setForm((p) => ({ ...p, whatsappDisplay: e.target.value }))}
+                placeholder="8695119855"
+                className={inputClass + ' font-mono'}
+              />
+            </label>
+          </div>
         </div>
 
         <label className="flex flex-col gap-1">

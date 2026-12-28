@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { RULE_COLOR_OPTIONS } from '../data/defaultRules';
+import { formatCloudError, saveRulesConfigInCloud } from '../lib/storeDb';
 import type {
   RuleColorTheme,
   SocialLinkType,
@@ -34,10 +35,8 @@ function makeId(prefix: string) {
 }
 
 export function AdminRulesEditor({
-  token,
   rulesConfig,
   onRulesSaved,
-  onAuthExpired,
 }: AdminRulesEditorProps) {
   const [draft, setDraft] = useState<StoreRulesConfig>(rulesConfig);
   const [isDirty, setIsDirty] = useState(false);
@@ -64,35 +63,13 @@ export function AdminRulesEditor({
     setNotice(null);
     setError(null);
     try {
-      const res = await fetch('/api/admin/rules', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ rulesConfig: draft }),
-      });
-      if (res.status === 401) {
-        onAuthExpired();
-        return;
-      }
-      const rawText = await res.text();
-      let data: { rulesConfig?: StoreRulesConfig; error?: string } = {};
-      try {
-        data = rawText ? (JSON.parse(rawText) as { rulesConfig?: StoreRulesConfig; error?: string }) : {};
-      } catch {
-        data = {};
-      }
-      if (!res.ok || !data.rulesConfig) {
-        setError(data.error || `Failed to save rules and links (HTTP ${res.status}).`);
-        return;
-      }
-      setDraft(data.rulesConfig);
+      const saved = await saveRulesConfigInCloud(draft);
+      setDraft(saved);
       setIsDirty(false);
-      onRulesSaved(data.rulesConfig);
-      setNotice('All rules, phone numbers, and social/WhatsApp links updated live on the Rules page!');
-    } catch {
-      setError('Network error while saving rules.');
+      onRulesSaved(saved);
+      setNotice('All rules, phone numbers, and social/WhatsApp links are saved permanently!');
+    } catch (err) {
+      setError(`Could not save rules to cloud storage: ${formatCloudError(err)}`);
     } finally {
       setSaving(false);
     }

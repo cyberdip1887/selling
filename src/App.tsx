@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { AccountDetail, type SavedOrder } from './components/AccountDetail';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BackgroundAudio } from './components/BackgroundAudio';
@@ -6,12 +7,19 @@ import { EscrowCheckoutModal } from './components/EscrowCheckoutModal';
 import { Footer } from './components/Footer';
 import { Header, type ActiveRoute } from './components/Header';
 import { HomeCatalog } from './components/HomeCatalog';
+import { PageReloadSkeleton } from './components/PageSkeleton';
 import { RulesPage } from './components/RulesPage';
 import { SoldOutPage } from './components/SoldOutPage';
 import { VerifiedReviewsPage } from './components/VerifiedReviewsPage';
 import { WaterBackdrop } from './components/WaterBackdrop';
 import { ACCOUNTS } from './data/accounts';
 import { DEFAULT_RULES_CONFIG } from './data/defaultRules';
+import { auth, isUserAdmin } from './lib/firebase';
+import {
+  subscribeAccounts,
+  subscribePublishedReviews,
+  subscribeRulesConfig,
+} from './lib/storeDb';
 import type { AccountReview, FreeFireAccount, StoreRulesConfig } from './shared/types';
 
 const ORDERS_STORAGE_KEY = 'ff_store_escrow_orders';
@@ -77,161 +85,108 @@ export default function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [savedOrders, setSavedOrders] = useState<Record<string, SavedOrder>>(loadSavedOrders);
 
-  // Live catalog backed by Express server API + real-time SSE updates
+  // Permanent real-time Firebase Firestore store state
   const [accounts, setAccounts] = useState<FreeFireAccount[]>(ACCOUNTS);
   const [reviews, setReviews] = useState<AccountReview[]>([]);
   const [rulesConfig, setRulesConfig] = useState<StoreRulesConfig>(DEFAULT_RULES_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
+  const [bootSkeleton, setBootSkeleton] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
-  // Admin auth token held strictly in memory (never localStorage)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setBootSkeleton(false);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Layer 1: Firebase Owner Auth state (strictly verified owner email)
+  // Layer 2: adminToken is held in React memory ONLY after private Admin Password verification
+  const [authReady, setAuthReady] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminActor, setAdminActor] = useState<string | null>(null);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [ownerAllowed, setOwnerAllowed] = useState(false);
+  const [ownerEmailVerified, setOwnerEmailVerified] = useState(false);
 
-  const loadCatalog = useCallback(async (silent = false) => {
-    if (!silent) {
-      setIsLoading(true);
-      setLoadError(null);
-    }
-    try {
-      const [accountsRes, rulesRes] = await Promise.all([
-        fetch(`/api/accounts?_t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`/api/rules?_t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
-      ]);
-      if (!accountsRes.ok) throw new Error('Server returned an error while fetching listings.');
-      const data = (await accountsRes.json()) as {
-        accounts?: FreeFireAccount[];
-        reviews?: AccountReview[];
-      };
-      if (Array.isArray(data.accounts)) setAccounts(data.accounts);
-      if (Array.isArray(data.reviews)) setReviews(data.reviews);
-      if (rulesRes && rulesRes.ok) {
-        const rulesData = (await rulesRes.json()) as { rulesConfig?: StoreRulesConfig };
-        if (rulesData.rulesConfig) {
-          const incoming = rulesData.rulesConfig;
-          setRulesConfig((prev) =>
-            JSON.stringify(prev) === JSON.stringify(incoming) ? prev : incoming
-          );
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      try {
+        if (!user) {
+          setAdminToken(null);
+          setAdminActor(null);
+          setSignedInEmail(null);
+          setOwnerAllowed(false);
+          setOwnerEmailVerified(false);
+          return;
         }
+        setSignedInEmail(user.email || null);
+        setOwnerEmailVerified(Boolean(user.emailVerified));
+        const allowed = await isUserAdmin(user);
+        setOwnerAllowed(allowed);
+        if (!allowed) {
+          setAdminToken(null);
+          setAdminActor(null);
+        }
+      } catch (err) {
+        console.error('Auth state verification failed:', err);
+        setOwnerAllowed(false);
+        setAdminToken(null);
+        setAdminActor(null);
+      } finally {
+        setAuthReady(true);
       }
-    } catch (err) {
-      if (!silent) {
-        setLoadError(
-          err instanceof Error ? err.message : 'Could not load accounts from the server.'
-        );
-      }
-    } finally {
-      if (!silent) setIsLoading(false);
-    }
+    });
+    return unsubscribe;
   }, []);
 
-  const notifyStorefrontTabs = useCallback(() => {
+  // Live Firestore subscriptions for permanent storefront data
+  useEffect(() => {
+    setIsLoading(true);
+    setLoadError(null);
+    let unsubAccounts: (() => void) | undefined;
+    let unsubReviews: (() => void) | undefined;
+    let unsubRules: (() => void) | undefined;
+
     try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel('ff_store_sync');
-        channel.postMessage({ type: 'sync', ts: Date.now() });
-        channel.close();
-      }
-    } catch {
-      // BroadcastChannel optional
+      unsubAccounts = subscribeAccounts(
+        false,
+        (nextAccounts) => {
+          setAccounts(nextAccounts);
+          setIsLoading(false);
+          setLoadError(null);
+        },
+        () => {
+          // Cloud store not yet initialized by admin — keep defaults until first admin login initializes it
+          setIsLoading(false);
+        },
+        (err) => {
+          setLoadError(
+            err instanceof Error ? err.message : 'Could not load accounts from cloud storage.'
+          );
+          setIsLoading(false);
+        }
+      );
+      unsubReviews = subscribePublishedReviews((nextReviews) => {
+        setReviews(nextReviews);
+      });
+      unsubRules = subscribeRulesConfig((nextRules) => {
+        setRulesConfig(nextRules);
+      });
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Could not connect to permanent cloud storage.'
+      );
+      setIsLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void loadCatalog(false);
-  }, [loadCatalog]);
-
-  // Real-time instant sync: SSE snapshots + BroadcastChannel cross-tab + focus + 5s visible fallback
-  useEffect(() => {
-    let source: EventSource | null = null;
-    let channel: BroadcastChannel | null = null;
-
-    if (typeof EventSource !== 'undefined') {
-      try {
-        source = new EventSource('/api/events');
-        source.addEventListener('catalog_updated', (event) => {
-          try {
-            const payload = JSON.parse((event as MessageEvent<string>).data) as {
-              accounts?: FreeFireAccount[];
-            };
-            if (Array.isArray(payload.accounts)) {
-              setAccounts(payload.accounts);
-              return;
-            }
-          } catch {
-            // Fall back to direct refetch
-          }
-          void loadCatalog(true);
-        });
-        source.addEventListener('reviews_updated', (event) => {
-          try {
-            const payload = JSON.parse((event as MessageEvent<string>).data) as {
-              reviews?: AccountReview[];
-            };
-            if (Array.isArray(payload.reviews)) {
-              setReviews(payload.reviews);
-              return;
-            }
-          } catch {
-            // Fall back to direct refetch
-          }
-          void loadCatalog(true);
-        });
-        source.addEventListener('rules_updated', (event) => {
-          try {
-            const payload = JSON.parse((event as MessageEvent<string>).data) as {
-              rulesConfig?: StoreRulesConfig;
-            };
-            if (payload.rulesConfig) {
-              setRulesConfig(payload.rulesConfig);
-              return;
-            }
-          } catch {
-            // Fall back to direct refetch
-          }
-          void loadCatalog(true);
-        });
-        source.addEventListener('open', () => {
-          void loadCatalog(true);
-        });
-      } catch {
-        // Fallback poll handles reconnects
-      }
-    }
-
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        channel = new BroadcastChannel('ff_store_sync');
-        channel.onmessage = () => {
-          void loadCatalog(true);
-        };
-      } catch {
-        // Optional cross-tab acceleration
-      }
-    }
-
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        void loadCatalog(true);
-      }
-    };
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-
-    const pollTimer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadCatalog(true);
-      }
-    }, 5000);
 
     return () => {
-      source?.close();
-      channel?.close();
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      window.clearInterval(pollTimer);
+      unsubAccounts?.();
+      unsubReviews?.();
+      unsubRules?.();
     };
-  }, [loadCatalog]);
+  }, [retryKey]);
 
   const selectedAccount = accounts.find((acc) => acc.id === selectedAccountId) ?? accounts[0];
   const currentOrder = selectedAccount ? (savedOrders[selectedAccount.id] ?? null) : null;
@@ -391,121 +346,147 @@ export default function App() {
     });
   }, []);
 
-  const handleAuthChange = useCallback((newToken: string | null, newActor: string | null) => {
-    setAdminToken(newToken);
-    setAdminActor(newActor);
-  }, []);
+  const handleAuthChange = useCallback(
+    (newToken: string | null, newActor: string | null, shouldSignOut = false) => {
+      setAdminToken(newToken);
+      setAdminActor(newActor);
+      if (shouldSignOut && auth.currentUser) {
+        setOwnerAllowed(false);
+        void signOut(auth);
+      }
+    },
+    []
+  );
 
   return (
     <div className="min-h-screen flex flex-col gaming-canvas text-text-primary font-body relative">
       <WaterBackdrop />
       <div className="relative z-10 min-h-screen flex flex-col">
-      <Header
-        activeRoute={route}
-        activeSection={activeSection}
-        adminAuthenticated={Boolean(adminToken)}
-        soldOutCount={soldOutCount}
-        onNavigateCatalog={navigateToCatalog}
-        onNavigateReviews={navigateToReviews}
-        onNavigateRules={navigateToRules}
-        onNavigateSection={navigateToSection}
-        onNavigateSoldOut={navigateToSoldOut}
-        onNavigateAdmin={() => navigateToAdmin()}
-      />
-
-      {route === 'catalog' && (
-        <HomeCatalog
-          accounts={accounts}
-          reviews={reviews}
-          isLoading={isLoading}
-          error={loadError}
-          onRetry={() => void loadCatalog(false)}
-          onSelectAccount={(id) => navigateToAccount(id, false)}
-          onQuickPurchase={(id) => navigateToAccount(id, true)}
+        <Header
+          activeRoute={route}
+          activeSection={activeSection}
+          adminAuthenticated={Boolean(adminToken)}
+          soldOutCount={soldOutCount}
+          onNavigateCatalog={navigateToCatalog}
+          onNavigateReviews={navigateToReviews}
+          onNavigateRules={navigateToRules}
+          onNavigateSection={navigateToSection}
           onNavigateSoldOut={navigateToSoldOut}
-          onReviewSubmitted={handleReviewSubmitted}
+          onNavigateAdmin={() => navigateToAdmin()}
         />
-      )}
 
-      {route === 'reviews' && (
-        <VerifiedReviewsPage
-          reviews={reviews}
-          onBackToCatalog={navigateToCatalog}
-          onReviewSubmitted={handleReviewSubmitted}
+        {route === 'catalog' && (
+          <HomeCatalog
+            accounts={accounts}
+            reviews={reviews}
+            isLoading={isLoading || bootSkeleton}
+            error={loadError}
+            onRetry={() => {
+              setBootSkeleton(true);
+              window.setTimeout(() => setBootSkeleton(false), 650);
+              setRetryKey((k) => k + 1);
+            }}
+            onSelectAccount={(id) => navigateToAccount(id, false)}
+            onQuickPurchase={(id) => navigateToAccount(id, true)}
+            onNavigateSoldOut={navigateToSoldOut}
+            onReviewSubmitted={handleReviewSubmitted}
+          />
+        )}
+
+        {route === 'reviews' && (
+          bootSkeleton ? (
+            <PageReloadSkeleton />
+          ) : (
+            <VerifiedReviewsPage
+              reviews={reviews}
+              onBackToCatalog={navigateToCatalog}
+              onReviewSubmitted={handleReviewSubmitted}
+            />
+          )
+        )}
+
+        {route === 'rules' && (
+          bootSkeleton ? (
+            <PageReloadSkeleton />
+          ) : (
+            <RulesPage rulesConfig={rulesConfig} onBackToCatalog={navigateToCatalog} />
+          )
+        )}
+
+        {route === 'sold-out' && (
+          bootSkeleton ? (
+            <PageReloadSkeleton />
+          ) : (
+            <SoldOutPage
+              accounts={accounts}
+              reviews={reviews}
+              onBackToCatalog={navigateToCatalog}
+              onSelectAccount={(id) => navigateToAccount(id, false)}
+              onReviewSubmitted={handleReviewSubmitted}
+            />
+          )
+        )}
+
+        {route === 'detail' && selectedAccount && (
+          bootSkeleton ? (
+            <PageReloadSkeleton />
+          ) : (
+            <AccountDetail
+              account={selectedAccount}
+              reviews={reviews}
+              savedOrder={currentOrder}
+              onBack={navigateToCatalog}
+              onOpenCheckout={() => setCheckoutOpen(true)}
+              onReviewSubmitted={handleReviewSubmitted}
+            />
+          )
+        )}
+
+        {route === 'admin' && (
+          <AdminDashboard
+            accounts={accounts}
+            reviews={reviews}
+            rulesConfig={rulesConfig}
+            initialAccountId={selectedAccountId}
+            authReady={authReady}
+            signedInEmail={signedInEmail}
+            ownerAllowed={ownerAllowed}
+            ownerEmailVerified={ownerEmailVerified}
+            onOwnerVerifiedChange={(allowed, email, verified) => {
+              setOwnerAllowed(allowed);
+              setSignedInEmail(email);
+              setOwnerEmailVerified(verified);
+            }}
+            token={adminToken}
+            actor={adminActor}
+            onAuthChange={handleAuthChange}
+            onAccountUpdated={handleAccountUpdated}
+            onRulesUpdated={(updated) => setRulesConfig(updated)}
+            onCatalogChanged={() => setRetryKey((k) => k + 1)}
+            onBackToCatalog={navigateToCatalog}
+          />
+        )}
+
+        <Footer
+          onNavigateCatalog={navigateToCatalog}
+          onNavigateDetail={() => navigateToAccount(selectedAccount?.id || accounts[0]?.id || '')}
+          onNavigateHandoff={() => navigateToSection('handoff')}
         />
-      )}
 
-      {route === 'rules' && (
-        <RulesPage rulesConfig={rulesConfig} onBackToCatalog={navigateToCatalog} />
-      )}
-
-      {route === 'sold-out' && (
-        <SoldOutPage
-          accounts={accounts}
-          reviews={reviews}
-          onBackToCatalog={navigateToCatalog}
-          onSelectAccount={(id) => navigateToAccount(id, false)}
-          onReviewSubmitted={handleReviewSubmitted}
-        />
-      )}
-
-      {route === 'detail' && selectedAccount && (
-        <AccountDetail
-          account={selectedAccount}
-          reviews={reviews}
-          savedOrder={currentOrder}
-          onBack={navigateToCatalog}
-          onOpenCheckout={() => setCheckoutOpen(true)}
-          onReviewSubmitted={handleReviewSubmitted}
-        />
-      )}
-
-      {route === 'admin' && (
-        <AdminDashboard
-          accounts={accounts}
-          reviews={reviews}
-          rulesConfig={rulesConfig}
-          initialAccountId={selectedAccountId}
-          token={adminToken}
-          actor={adminActor}
-          onAuthChange={handleAuthChange}
-          onAccountUpdated={(updated) => {
-            handleAccountUpdated(updated);
-            notifyStorefrontTabs();
-          }}
-          onRulesUpdated={(updated) => {
-            setRulesConfig(updated);
-            notifyStorefrontTabs();
-          }}
-          onCatalogChanged={() => {
-            void loadCatalog(true);
-            notifyStorefrontTabs();
-          }}
-          onBackToCatalog={navigateToCatalog}
-        />
-      )}
-
-      <Footer
-        onNavigateCatalog={navigateToCatalog}
-        onNavigateDetail={() => navigateToAccount(selectedAccount?.id || accounts[0]?.id || '')}
-        onNavigateHandoff={() => navigateToSection('handoff')}
-        onNavigateAdmin={() => navigateToAdmin()}
-      />
-
-      {checkoutOpen && route === 'detail' && selectedAccount && (selectedAccount.status !== 'Sold' || currentOrder) && (
-        <EscrowCheckoutModal
-          account={selectedAccount}
-          existingOrder={currentOrder}
-          onClose={() => {
-            setCheckoutOpen(false);
-            if (currentOrder) {
-              setActiveSection('handoff');
-              setPendingScrollId('whatsapp-handoff');
-            }
-          }}
-          onConfirmOrder={handleConfirmOrder}
-        />
-      )}
+        {checkoutOpen && route === 'detail' && selectedAccount && (selectedAccount.status !== 'Sold' || currentOrder) && (
+          <EscrowCheckoutModal
+            account={selectedAccount}
+            existingOrder={currentOrder}
+            onClose={() => {
+              setCheckoutOpen(false);
+              if (currentOrder) {
+                setActiveSection('handoff');
+                setPendingScrollId('whatsapp-handoff');
+              }
+            }}
+            onConfirmOrder={handleConfirmOrder}
+          />
+        )}
       </div>
       <BackgroundAudio />
     </div>

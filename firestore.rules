@@ -1,0 +1,397 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Helpers
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerAdminEmail() {
+      return isSignedIn() && (
+        request.auth.uid == 'aRFWS5oHaGd1NTFAIpdwliD645J3' ||
+        (
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          (
+            ('email' in request.auth.token &&
+              request.auth.token.email is string &&
+              (request.auth.token.email == 'soumya721429@gmail.com' ||
+                request.auth.token.email.lower() == 'soumya721429@gmail.com')) ||
+            ('firebase' in request.auth.token &&
+              'identities' in request.auth.token.firebase &&
+              'email' in request.auth.token.firebase.identities &&
+              request.auth.token.firebase.identities.email is list &&
+              'soumya721429@gmail.com' in request.auth.token.firebase.identities.email)
+          )
+        )
+      );
+    }
+
+    function isAdmin() {
+      return isOwnerAdminEmail();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isSafeImageRef(val) {
+      return val is string && val.size() <= 500 && (
+        val == '' ||
+        val.matches('^fsmedia:[a-zA-Z0-9_-]+$') ||
+        val.matches('^https://.*') ||
+        val.matches('^/[a-zA-Z0-9_./%-]+$')
+      );
+    }
+
+    function isStringListBounded(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isStr(data.email, 3, 200) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminSecurity(data) {
+      return data.keys().hasAll(['salt', 'hash', 'updatedAt']) &&
+        data.keys().hasOnly(['salt', 'hash', 'updatedAt']) &&
+        isStr(data.salt, 16, 128) &&
+        isStr(data.hash, 64, 256) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVaultHighlights(v) {
+      return v is map &&
+        v.keys().hasAll(['bundle', 'ogItem', 'evoGuns', 'diamonds']) &&
+        v.keys().hasOnly(['bundle', 'ogItem', 'evoGuns', 'diamonds', 'bundleLabel', 'ogItemLabel', 'evoGunsLabel', 'diamondsLabel']) &&
+        isStr(v.bundle, 0, 120) &&
+        isStr(v.ogItem, 0, 120) &&
+        isStr(v.evoGuns, 0, 120) &&
+        isStr(v.diamonds, 0, 80) &&
+        isOptStr(v, 'bundleLabel', 60) &&
+        isOptStr(v, 'ogItemLabel', 60) &&
+        isOptStr(v, 'evoGunsLabel', 60) &&
+        isOptStr(v, 'diamondsLabel', 60);
+    }
+
+    function isValidArmory(a) {
+      return a is map &&
+        a.keys().hasAll(['evoTitle', 'evoDetails', 'bundlesTitle', 'bundlesDetails', 'credibilityTitle', 'credibilityDetails']) &&
+        a.keys().hasOnly(['evoTitle', 'evoDetails', 'bundlesTitle', 'bundlesDetails', 'credibilityTitle', 'credibilityDetails']) &&
+        isStr(a.evoTitle, 0, 120) &&
+        isStr(a.evoDetails, 0, 1500) &&
+        isStr(a.bundlesTitle, 0, 120) &&
+        isStr(a.bundlesDetails, 0, 1500) &&
+        isStr(a.credibilityTitle, 0, 120) &&
+        isStr(a.credibilityDetails, 0, 1500);
+    }
+
+    function isValidSeller(s) {
+      return s is map &&
+        s.keys().hasAll(['name', 'phoneDisplay', 'phoneDigits', 'sellerId', 'replyTime', 'defaultOrderRef']) &&
+        s.keys().hasOnly(['name', 'phoneDisplay', 'phoneDigits', 'sellerId', 'replyTime', 'defaultOrderRef']) &&
+        isStr(s.name, 1, 60) &&
+        isStr(s.phoneDisplay, 1, 30) &&
+        isStr(s.phoneDigits, 1, 20) &&
+        isStr(s.sellerId, 1, 40) &&
+        isStr(s.replyTime, 0, 40) &&
+        isStr(s.defaultOrderRef, 0, 40);
+    }
+
+    function isValidProfileStatsOverride(data) {
+      return !('profileStatsOverride' in data) || (
+        data.profileStatsOverride is map &&
+        data.profileStatsOverride.keys().hasOnly([
+          'cardStat1Label', 'cardStat1Value',
+          'cardStat2Label', 'cardStat2Value',
+          'detailStat3Label', 'detailStat3Value',
+          'detailStat4Label', 'detailStat4Value',
+          'detailStat5Label', 'detailStat5Value',
+          'detailStat6Label', 'detailStat6Value'
+        ]) &&
+        isOptStr(data.profileStatsOverride, 'cardStat1Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'cardStat1Value', 60) &&
+        isOptStr(data.profileStatsOverride, 'cardStat2Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'cardStat2Value', 60) &&
+        isOptStr(data.profileStatsOverride, 'detailStat3Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'detailStat3Value', 60) &&
+        isOptStr(data.profileStatsOverride, 'detailStat4Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'detailStat4Value', 60) &&
+        isOptStr(data.profileStatsOverride, 'detailStat5Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'detailStat5Value', 60) &&
+        isOptStr(data.profileStatsOverride, 'detailStat6Label', 40) &&
+        isOptStr(data.profileStatsOverride, 'detailStat6Value', 60)
+      );
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'uid', 'server', 'tier', 'tierBadgeStyle',
+          'level', 'price', 'status', 'shortDescription',
+          'kdRatio', 'headshotRate', 'matchesPlayed', 'totalBooyahs',
+          'bindType', 'bindTransferNote', 'imageUrl', 'additionalImages',
+          'imageAlt', 'fallbackGradient', 'tags',
+          'vaultHighlights', 'armory', 'seller', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'uid', 'server', 'tier', 'tierBadgeStyle',
+          'level', 'price', 'status', 'shortDescription',
+          'kdRatio', 'headshotRate', 'matchesPlayed', 'totalBooyahs',
+          'bindType', 'bindTransferNote', 'imageUrl', 'additionalImages',
+          'imageAlt', 'fallbackGradient', 'tags',
+          'vaultHighlights', 'armory', 'seller', 'profileStatsOverride',
+          'updatedAt', 'soldAt', 'lastAnalyzedAt', 'sortOrder'
+        ]) &&
+        isValidId(data.id) &&
+        isStr(data.title, 1, 100) &&
+        isStr(data.uid, 4, 30) && data.uid.matches('^[0-9]+$') &&
+        isStr(data.server, 1, 20) &&
+        data.tier in ['Grandmaster', 'Heroic', 'OG Veteran', 'Diamond'] &&
+        data.tierBadgeStyle in ['primary', 'tertiary'] &&
+        data.level is number && data.level >= 1 && data.level <= 120 &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        data.status in ['Available', 'Reserved', 'Sold', 'Archived'] &&
+        isStr(data.shortDescription, 0, 1000) &&
+        isStr(data.kdRatio, 0, 60) &&
+        isStr(data.headshotRate, 0, 60) &&
+        isStr(data.matchesPlayed, 0, 60) &&
+        isStr(data.totalBooyahs, 0, 60) &&
+        isStr(data.bindType, 0, 80) &&
+        isStr(data.bindTransferNote, 0, 400) &&
+        isSafeImageRef(data.imageUrl) &&
+        isStringListBounded(data.additionalImages, 20) &&
+        isStr(data.imageAlt, 0, 200) &&
+        isStr(data.fallbackGradient, 0, 120) &&
+        isStringListBounded(data.tags, 30) &&
+        isValidVaultHighlights(data.vaultHighlights) &&
+        isValidArmory(data.armory) &&
+        isValidSeller(data.seller) &&
+        isValidProfileStatsOverride(data) &&
+        data.updatedAt is timestamp &&
+        isOptStr(data, 'soldAt', 60) &&
+        isOptStr(data, 'lastAnalyzedAt', 60) &&
+        (!('sortOrder' in data) || data.sortOrder is number);
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['id', 'dataUrl', 'mimeType', 'kind', 'sizeBytes', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'dataUrl', 'mimeType', 'kind', 'sizeBytes', 'width', 'height', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.kind in ['account', 'review'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 920000 &&
+        data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,.*') &&
+        data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 920000 &&
+        (!('width' in data) || (data.width is number && data.width > 0 && data.width <= 4096)) &&
+        (!('height' in data) || (data.height is number && data.height > 0 && data.height <= 4096)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'handle', 'badge', 'comment', 'purchaseNote', 'rating', 'status', 'isStoreSeed', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'handle', 'badge', 'comment', 'purchaseNote', 'rating', 'screenshotUrl', 'accountTag', 'verifiedOrderRef', 'status', 'isStoreSeed', 'createdAt']) &&
+        isValidId(data.id) &&
+        isStr(data.handle, 2, 60) &&
+        isStr(data.badge, 1, 40) &&
+        isStr(data.comment, 8, 600) &&
+        isStr(data.purchaseNote, 0, 160) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        (!('screenshotUrl' in data) || isSafeImageRef(data.screenshotUrl)) &&
+        isOptStr(data, 'accountTag', 120) &&
+        isOptStr(data, 'verifiedOrderRef', 40) &&
+        data.status in ['published', 'hidden'] &&
+        data.isStoreSeed is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'orderRef', 'accountId', 'accountTitle', 'accountUid', 'price', 'paymentMethod', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'orderRef', 'accountId', 'accountTitle', 'accountUid', 'price', 'paymentMethod', 'buyerHandle', 'status', 'createdAt']) &&
+        isValidId(data.id) &&
+        isStr(data.orderRef, 4, 40) &&
+        isValidId(data.accountId) &&
+        isStr(data.accountTitle, 1, 100) &&
+        isStr(data.accountUid, 4, 30) &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        isStr(data.paymentMethod, 1, 60) &&
+        isOptStr(data, 'buyerHandle', 80) &&
+        data.status in ['reserved', 'completed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRulesConfig(data) {
+      return data.keys().hasAll([
+          'storeBrand', 'welcomeTitle', 'welcomeSubtitle', 'noticeBanner',
+          'adminPhones', 'socialLinks', 'sellerRules', 'buyerRules',
+          'safetyNotices', 'closingTitle', 'closingSubtitle', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeBrand', 'welcomeTitle', 'welcomeSubtitle', 'noticeBanner',
+          'adminPhones', 'socialLinks', 'sellerRules', 'buyerRules',
+          'safetyNotices', 'closingTitle', 'closingSubtitle', 'updatedAt'
+        ]) &&
+        isStr(data.storeBrand, 1, 80) &&
+        isStr(data.welcomeTitle, 1, 160) &&
+        isStr(data.welcomeSubtitle, 0, 400) &&
+        isStr(data.noticeBanner, 0, 160) &&
+        data.adminPhones is list && data.adminPhones.size() <= 10 &&
+        (data.adminPhones.size() == 0 || data.adminPhones[0] is map) &&
+        data.socialLinks is list && data.socialLinks.size() <= 20 &&
+        (data.socialLinks.size() == 0 || data.socialLinks[0] is map) &&
+        data.sellerRules is list && data.sellerRules.size() <= 30 &&
+        (data.sellerRules.size() == 0 || data.sellerRules[0] is map) &&
+        data.buyerRules is list && data.buyerRules.size() <= 30 &&
+        (data.buyerRules.size() == 0 || data.buyerRules[0] is map) &&
+        data.safetyNotices is list && data.safetyNotices.size() <= 12 &&
+        (data.safetyNotices.size() == 0 || data.safetyNotices[0] is map) &&
+        isStr(data.closingTitle, 0, 120) &&
+        isStr(data.closingSubtitle, 0, 240) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMetaDoc(data) {
+      return data.keys().hasAll(['initialized', 'updatedAt']) &&
+        data.keys().hasOnly(['initialized', 'updatedAt']) &&
+        data.initialized is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'accountId', 'accountTitle', 'action', 'actor', 'approvedFields', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'timestamp', 'accountId', 'accountTitle', 'action', 'actor', 'approvedFields', 'analysisId', 'rolledBackBy', 'before', 'after', 'createdAt']) &&
+        isValidId(data.id) &&
+        isStr(data.timestamp, 1, 60) &&
+        isValidId(data.accountId) &&
+        isStr(data.accountTitle, 1, 100) &&
+        data.action in ['ai_update', 'manual_update', 'rollback', 'screenshot_replace', 'account_create', 'account_delete', 'account_replace'] &&
+        isStr(data.actor, 1, 100) &&
+        isStringListBounded(data.approvedFields, 40) &&
+        isOptStr(data, 'analysisId', 128) &&
+        isOptStr(data, 'rolledBackBy', 128) &&
+        (!('before' in data) || data.before == null || data.before is map) &&
+        (!('after' in data) || data.after == null || data.after is map) &&
+        data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collections
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwnerAdminEmail() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid;
+      allow update: if isOwnerAdminEmail() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isOwnerAdminEmail() && isValidId(uid);
+    }
+
+    match /adminSecurity/{docId} {
+      allow get: if isOwnerAdminEmail() && isValidId(docId) && docId == 'owner';
+      allow list: if false;
+      allow create: if isOwnerAdminEmail() && isValidId(docId) && docId == 'owner' && isValidAdminSecurity(incoming());
+      allow update: if isOwnerAdminEmail() && isValidId(docId) && docId == 'owner' && isValidAdminSecurity(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['salt', 'hash', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(accountId) && isValidAccount(incoming()) && incoming().id == accountId;
+      allow update: if isAdmin() && isValidId(accountId) && isValidAccount(incoming()) && incoming().id == existing().id && incoming().diff(existing()).affectedKeys().hasOnly([
+        'title', 'uid', 'server', 'tier', 'tierBadgeStyle',
+        'level', 'price', 'status', 'shortDescription',
+        'kdRatio', 'headshotRate', 'matchesPlayed', 'totalBooyahs',
+        'bindType', 'bindTransferNote', 'imageUrl', 'additionalImages',
+        'imageAlt', 'fallbackGradient', 'tags',
+        'vaultHighlights', 'armory', 'seller', 'profileStatsOverride',
+        'updatedAt', 'soldAt', 'lastAnalyzedAt', 'sortOrder'
+      ]);
+      allow delete: if isAdmin() && isValidId(accountId);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if isAdmin();
+      allow create: if isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == mediaId && (
+        (incoming().kind == 'review' && incoming().createdAt == request.time) ||
+        (incoming().kind == 'account' && isAdmin())
+      );
+      allow update: if isAdmin() && isValidId(mediaId) && isValidMedia(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(reviewId) && isValidReview(incoming()) && incoming().id == reviewId && incoming().status == 'published' && incoming().isStoreSeed == false && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(reviewId) && isValidReview(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'badge', 'comment', 'handle', 'purchaseNote', 'rating']);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isAdmin() && isValidId(orderId);
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId) && isValidOrder(incoming()) && incoming().id == orderId && incoming().status == 'reserved' && incoming().createdAt == request.time && exists(/databases/$(database)/documents/accounts/$(incoming().accountId));
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'rules' || settingId == 'meta');
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(settingId) && (
+        (settingId == 'rules' && isValidRulesConfig(incoming())) ||
+        (settingId == 'meta' && isValidMetaDoc(incoming()))
+      );
+      allow update: if isAdmin() && isValidId(settingId) && (
+        (settingId == 'rules' && isValidRulesConfig(incoming())) ||
+        (settingId == 'meta' && isValidMetaDoc(incoming()))
+      );
+      allow delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming()) && incoming().id == logId;
+      allow update: if isAdmin() && isValidId(logId) && isValidAuditLog(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['rolledBackBy']);
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}

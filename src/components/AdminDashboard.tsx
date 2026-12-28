@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import {
   ArrowLeft,
   Ban,
   Check,
@@ -12,7 +18,9 @@ import {
   KeyRound,
   Layers,
   Loader2,
+  Lock,
   LogOut,
+  MailCheck,
   MessageSquareText,
   RefreshCw,
   RotateCcw,
@@ -21,25 +29,52 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  OWNER_ADMIN_EMAIL,
+  auth,
+  getFirebaseAuthErrorMessage,
+  googleProvider,
+  isOwnerAdminEmail,
+  isUserAdmin,
+} from '../lib/firebase';
+import {
+  deleteReviewInCloud,
+  fetchAuditLogsAdmin,
+  fetchOwnerSecurityHash,
+  formatCloudError,
+  initializeCloudStoreIfNeeded,
+  rollbackAuditLogInCloud,
+  saveOwnerSecurityHash,
+  subscribeAccounts,
+  subscribeAllReviewsAdmin,
+  updateAccountInCloud,
+  updateReviewStatusInCloud,
+} from '../lib/storeDb';
 import { formatCountdown, getSoldOutRemainingMs, getSoldTimestampMs } from '../shared/soldStatus';
 import type {
   AccountReview,
-  AdminStatusResponse,
   AuditLogEntry,
   FreeFireAccount,
   StoreRulesConfig,
 } from '../shared/types';
 import { AdminAccountEditor } from './AdminAccountEditor';
 import { AdminRulesEditor } from './AdminRulesEditor';
+import { SmartImg } from './SmartImg';
 
 interface AdminDashboardProps {
   accounts: FreeFireAccount[];
   reviews: AccountReview[];
   rulesConfig: StoreRulesConfig;
   initialAccountId: string;
+  authReady: boolean;
+  signedInEmail: string | null;
+  ownerAllowed: boolean;
+  ownerEmailVerified: boolean;
+  onOwnerVerifiedChange: (allowed: boolean, email: string | null, verified: boolean) => void;
   token: string | null;
   actor: string | null;
-  onAuthChange: (token: string | null, actor: string | null) => void;
+  onAuthChange: (token: string | null, actor: string | null, shouldSignOut?: boolean) => void;
   onAccountUpdated: (updated: FreeFireAccount) => void;
   onRulesUpdated: (updated: StoreRulesConfig) => void;
   onCatalogChanged: () => void;
@@ -53,6 +88,11 @@ export function AdminDashboard({
   reviews,
   rulesConfig,
   initialAccountId,
+  authReady,
+  signedInEmail,
+  ownerAllowed,
+  ownerEmailVerified,
+  onOwnerVerifiedChange,
   token,
   actor,
   onAuthChange,
@@ -61,11 +101,24 @@ export function AdminDashboard({
   onCatalogChanged,
   onBackToCatalog,
 }: AdminDashboardProps) {
-  const [adminStatus, setAdminStatus] = useState<AdminStatusResponse | null>(null);
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [passcodeInput, setPasscodeInput] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [showDirectLinkHint, setShowDirectLinkHint] = useState(false);
+  const [cloudInitError, setCloudInitError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Layer 1 optional Email/Password login state
+  const [showEmailLogin, setShowEmailLogin] = useState(false);
+  const [gmailPassword, setGmailPassword] = useState('');
+  const [sendingVerification, setSendingVerification] = useState(false);
+
+  // Layer 2 private admin password state
+  const [passwordCheckLoading, setPasswordCheckLoading] = useState(false);
+  const [passwordMode, setPasswordMode] = useState<'verify' | 'setup' | 'env'>('verify');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [confirmAdminPassword, setConfirmAdminPassword] = useState('');
+  const [showPasswordText, setShowPasswordText] = useState(false);
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('manage');
   const [adminAccounts, setAdminAccounts] = useState<FreeFireAccount[]>(accounts);
@@ -105,125 +158,153 @@ export function AdminDashboard({
     }
   }, [initialAccountId, accounts]);
 
-  const fetchAdminStatus = useCallback(
-    async (silent = false) => {
-      if (!silent) {
-        setStatusLoading(true);
-      }
+  // Layer 2 check: once owner Gmail is verified, check whether a private Admin Password exists
+  useEffect(() => {
+    if (!ownerAllowed || token) return;
+    let cancelled = false;
+    const checkPasswordStatus = async () => {
+      setPasswordCheckLoading(true);
+      setAuthError('');
       try {
-        const headers: Record<string, string> = {};
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch('/api/admin/status', { headers, cache: 'no-store' });
-        if (!res.ok) throw new Error('Unable to check admin status.');
-        const data = (await res.json()) as AdminStatusResponse;
-        setAdminStatus(data);
-        if (!data.authenticated && token) {
-          onAuthChange(null, null);
+        const currentUser = auth.currentUser;
+        if (!currentUser) return;
+        const idToken = await currentUser.getIdToken();
+        const res = await fetch('/api/admin/owner/status', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error || 'Could not verify owner security status.');
         }
-      } catch {
-        if (!silent) {
-          setAuthError('Could not connect to admin authentication service.');
+        const status = (await res.json()) as {
+          hasEnvPasscode: boolean;
+          hasServerCredential: boolean;
+        };
+        if (cancelled) return;
+        if (status.hasEnvPasscode) {
+          setPasswordMode('env');
+          return;
+        }
+        if (status.hasServerCredential) {
+          setPasswordMode('verify');
+          return;
+        }
+        // Check permanent Firestore backup for saved hash (survives server restarts!)
+        const savedCred = await fetchOwnerSecurityHash();
+        if (cancelled) return;
+        if (savedCred) {
+          const syncRes = await fetch('/api/admin/owner/sync-credential', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(savedCred),
+          });
+          if (syncRes.ok) {
+            setPasswordMode('verify');
+            return;
+          }
+        }
+        setPasswordMode('setup');
+      } catch (err) {
+        if (!cancelled) {
+          setAuthError(
+            err instanceof Error ? err.message : 'Could not check admin password status.'
+          );
+          setPasswordMode('verify');
         }
       } finally {
-        if (!silent) {
-          setStatusLoading(false);
-        }
+        if (!cancelled) setPasswordCheckLoading(false);
       }
-    },
-    [token, onAuthChange]
-  );
+    };
+    void checkPasswordStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerAllowed, token]);
 
+  // One-time safe cloud store initialization + live Firestore subscriptions for Admin
   useEffect(() => {
-    void fetchAdminStatus(Boolean(adminStatus));
-  }, [fetchAdminStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!token || !ownerAllowed) {
+      setAdminAccounts(accounts);
+      setAdminReviews(reviews);
+      return;
+    }
+
+    let unsubAcc: (() => void) | undefined;
+    let unsubRev: (() => void) | undefined;
+
+    setCloudInitError(null);
+    void initializeCloudStoreIfNeeded().catch((err) => {
+      console.error('Cloud store init check failed:', err);
+      const u = auth.currentUser;
+      setCloudInitError(
+        `Initial cloud sync failed: ${formatCloudError(err)} | UID: ${u?.uid || 'none'} | Signed in: ${u?.email || 'none'} (verified: ${u?.emailVerified ? 'yes' : 'no'}) | DB: ${firebaseConfig.firestoreDatabaseId}. Click Retry Sync to finish setting up cloud storage.`
+      );
+    });
+
+    setReviewsLoading(true);
+    unsubAcc = subscribeAccounts(
+      true,
+      (nextAccounts) => {
+        setAdminAccounts(nextAccounts);
+      },
+      () => {
+        setAdminAccounts(accounts);
+      },
+      () => {
+        setAdminAccounts(accounts);
+      }
+    );
+    unsubRev = subscribeAllReviewsAdmin(
+      (nextReviews) => {
+        setAdminReviews(nextReviews);
+        setReviewsLoading(false);
+      },
+      () => {
+        setReviewsLoading(false);
+      }
+    );
+
+    return () => {
+      unsubAcc?.();
+      unsubRev?.();
+    };
+  }, [token, ownerAllowed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchAuditLogs = useCallback(async () => {
     if (!token) return;
     setAuditLoading(true);
     setAuditError(null);
     try {
-      const res = await fetch('/api/admin/audit', {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      if (!res.ok) throw new Error('Failed to load audit logs.');
-      const data = (await res.json()) as { auditLogs: AuditLogEntry[] };
-      setAuditLogs(data.auditLogs || []);
-    } catch {
-      // Quiet fallback handled by empty state
+      const logs = await fetchAuditLogsAdmin();
+      setAuditLogs(logs);
+    } catch (err) {
+      setAuditError(`Could not load audit history from cloud storage: ${formatCloudError(err)}`);
     } finally {
       setAuditLoading(false);
-    }
-  }, [token, onAuthChange]);
-
-  useEffect(() => {
-    if (!token) {
-      setAdminAccounts(accounts);
-      setAdminReviews(reviews);
-    }
-  }, [token, accounts, reviews]);
-
-  const fetchAdminAccounts = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetch(`/api/accounts?includeArchived=true&_t=${Date.now()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as { accounts?: FreeFireAccount[] };
-      if (Array.isArray(data.accounts)) setAdminAccounts(data.accounts);
-    } catch {
-      // Quiet fallback keeps existing list
     }
   }, [token]);
 
   const fetchAdminReviews = useCallback(async () => {
-    if (!token) return;
-    setReviewsLoading(true);
-    try {
-      const res = await fetch(`/api/admin/reviews?_t=${Date.now()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      if (!res.ok) return;
-      const data = (await res.json()) as { reviews?: AccountReview[] };
-      if (Array.isArray(data.reviews)) setAdminReviews(data.reviews);
-    } catch {
-      // Quiet fallback
-    } finally {
-      setReviewsLoading(false);
-    }
-  }, [token, onAuthChange]);
-
-  useEffect(() => {
-    if (token) {
-      void fetchAdminAccounts();
-      void fetchAdminReviews();
-    }
-  }, [token, fetchAdminAccounts, fetchAdminReviews]);
+    // Live onSnapshot keeps reviews updated in real time
+    setReviewsLoading(false);
+  }, []);
 
   useEffect(() => {
     if (token && tab === 'audit') {
       void fetchAuditLogs();
     }
-    if (token && tab === 'feedback') {
-      void fetchAdminReviews();
-    }
-  }, [token, tab, fetchAuditLogs, fetchAdminReviews]);
+  }, [token, tab, fetchAuditLogs]);
 
   const handleRefreshAll = useCallback(async () => {
-    await fetchAdminAccounts();
     onCatalogChanged();
-  }, [fetchAdminAccounts, onCatalogChanged]);
+  }, [onCatalogChanged]);
 
   const handleCopyStoreLink = async (kind: 'customer' | 'admin') => {
     const origin = window.location.origin;
@@ -245,35 +326,13 @@ export function AdminDashboard({
     setSoldNotice(null);
     setSoldError(null);
     try {
-      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(acc.id)}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fullEdit: true,
-          approvedFields: ['status'],
-          updates: { status: 'Available' },
-        }),
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      const data = (await res.json()) as { account?: FreeFireAccount; error?: string };
-      if (!res.ok || !data.account) {
-        setSoldError(data.error || `Could not restore "${acc.title}" to Available.`);
-        return;
-      }
-      setAdminAccounts((prev) =>
-        prev.map((item) => (item.id === acc.id ? data.account! : item))
-      );
-      onAccountUpdated(data.account);
-      onCatalogChanged();
-      setSoldNotice(`"${acc.title}" is back AVAILABLE live in Browse IDs!`);
-    } catch {
-      setSoldError('Network error while restoring account.');
+      const next: FreeFireAccount = { ...acc, status: 'Available' };
+      delete next.soldAt;
+      const saved = await updateAccountInCloud(acc, next, ['status'], actor || 'Store Admin');
+      onAccountUpdated(saved);
+      setSoldNotice(`"${acc.title}" is back AVAILABLE permanently in Browse IDs!`);
+    } catch (err) {
+      setSoldError(`Could not restore account in cloud storage: ${formatCloudError(err)}`);
     } finally {
       setRestoringId(null);
     }
@@ -286,34 +345,14 @@ export function AdminDashboard({
     setReviewNotice(null);
     setReviewError(null);
     try {
-      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      const data = (await res.json()) as { review?: AccountReview; error?: string };
-      if (!res.ok) {
-        setReviewError(data.error || 'Could not update feedback status.');
-        return;
-      }
-      setAdminReviews((prev) =>
-        prev.map((item) => (item.id === review.id ? { ...item, status: nextStatus } : item))
-      );
-      onCatalogChanged();
+      await updateReviewStatusInCloud(review.id, nextStatus);
       setReviewNotice(
         nextStatus === 'hidden'
           ? `Feedback from "${review.handle}" hidden from the buyer page.`
-          : `Feedback from "${review.handle}" is now visible live.`
+          : `Feedback from "${review.handle}" is now visible permanently.`
       );
-    } catch {
-      setReviewError('Network error while updating feedback.');
+    } catch (err) {
+      setReviewError(`Could not update feedback status in cloud storage: ${formatCloudError(err)}`);
     } finally {
       setBusyReviewId(null);
     }
@@ -325,160 +364,445 @@ export function AdminDashboard({
     setReviewNotice(null);
     setReviewError(null);
     try {
-      const res = await fetch(`/api/admin/reviews/${encodeURIComponent(review.id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      const data = (await res.json()) as { deletedId?: string; error?: string };
-      if (!res.ok) {
-        setReviewError(data.error || 'Could not delete feedback.');
-        return;
-      }
+      await deleteReviewInCloud(review.id);
       setConfirmDeleteReviewId(null);
-      setAdminReviews((prev) => prev.filter((item) => item.id !== review.id));
-      onCatalogChanged();
-      setReviewNotice(`Feedback from "${review.handle}" permanently removed live.`);
-    } catch {
-      setReviewError('Network error while removing feedback.');
+      setReviewNotice(`Feedback from "${review.handle}" permanently removed.`);
+    } catch (err) {
+      setReviewError(`Could not delete feedback from cloud storage: ${formatCloudError(err)}`);
     } finally {
       setBusyReviewId(null);
     }
   };
 
-  const handleAuthSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleGoogleSignIn = async () => {
     setAuthError('');
-    const trimmed = passcodeInput.trim();
-    if (!trimmed) {
-      setAuthError('Please enter a passcode.');
-      return;
-    }
-
-    const endpoint = adminStatus?.needsBootstrap ? '/api/admin/bootstrap' : '/api/admin/login';
+    setAuthNotice('');
+    setShowDirectLinkHint(false);
     setAuthSubmitting(true);
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: trimmed }),
-      });
-      const data = (await res.json()) as { token?: string; actor?: string; error?: string };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Authentication failed.');
+      if (auth.currentUser) {
+        try {
+          await auth.currentUser.getIdToken(true);
+        } catch {
+          // Ignore refresh error and proceed to popup sign-in below
+        }
+        const alreadyAllowed = await isUserAdmin(auth.currentUser);
+        if (alreadyAllowed) {
+          onOwnerVerifiedChange(
+            true,
+            auth.currentUser.email || OWNER_ADMIN_EMAIL,
+            Boolean(auth.currentUser.emailVerified)
+          );
+          return;
+        }
+      }
+
+      const cred = await signInWithPopup(auth, googleProvider);
+      try {
+        await cred.user.getIdToken(true);
+      } catch {
+        // Proceed with credential
+      }
+      if (!isOwnerAdminEmail(cred.user.email)) {
+        const deniedEmail = cred.user.email || 'this account';
+        await signOut(auth);
+        onOwnerVerifiedChange(false, null, false);
+        setAuthError(
+          `Access denied for ${deniedEmail}. Only the authorized store owner Gmail (${OWNER_ADMIN_EMAIL}) is allowed.`
+        );
         return;
       }
-      setPasscodeInput('');
-      onAuthChange(data.token, data.actor || 'Store Admin');
-      setAdminStatus((prev) =>
-        prev ? { ...prev, needsBootstrap: false, configured: true, authenticated: true } : prev
-      );
-    } catch {
-      setAuthError('Network error while contacting the server.');
+      const allowed = await isUserAdmin(cred.user);
+      if (!allowed) {
+        onOwnerVerifiedChange(false, cred.user.email || OWNER_ADMIN_EMAIL, Boolean(cred.user.emailVerified));
+        setAuthError('Your Gmail address needs to be verified before continuing.');
+        return;
+      }
+      onOwnerVerifiedChange(true, cred.user.email || OWNER_ADMIN_EMAIL, true);
+    } catch (err) {
+      console.error('Google admin sign-in error:', err);
+      const formatted = getFirebaseAuthErrorMessage(err, 'google');
+      setAuthError(formatted.message);
+      setShowDirectLinkHint(formatted.showDirectLinkHint);
     } finally {
       setAuthSubmitting(false);
     }
   };
 
+  const handleEmailPasswordSignIn = async (event: FormEvent) => {
+    event.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    setShowDirectLinkHint(false);
+    if (!gmailPassword) {
+      setAuthError('Enter your Gmail account password.');
+      return;
+    }
+    setAuthSubmitting(true);
+    try {
+      const cred = await signInWithEmailAndPassword(auth, OWNER_ADMIN_EMAIL, gmailPassword);
+      setGmailPassword('');
+      try {
+        await cred.user.getIdToken(true);
+      } catch {
+        // Proceed
+      }
+      if (!isOwnerAdminEmail(cred.user.email)) {
+        await signOut(auth);
+        onOwnerVerifiedChange(false, null, false);
+        setAuthError(`Access denied. Only ${OWNER_ADMIN_EMAIL} is allowed.`);
+        return;
+      }
+      if (!cred.user.emailVerified) {
+        onOwnerVerifiedChange(false, cred.user.email || OWNER_ADMIN_EMAIL, false);
+        setAuthNotice('Email signed in! Please click "Send Verification Email" and confirm your inbox before unlocking Admin.');
+        return;
+      }
+      const allowed = await isUserAdmin(cred.user);
+      onOwnerVerifiedChange(allowed, cred.user.email || OWNER_ADMIN_EMAIL, true);
+    } catch (err) {
+      console.error('Email/password owner sign-in error:', err);
+      const formatted = getFirebaseAuthErrorMessage(err, 'password');
+      setAuthError(formatted.message);
+      setShowDirectLinkHint(formatted.showDirectLinkHint);
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleSendVerificationEmail = async () => {
+    if (!auth.currentUser) return;
+    setSendingVerification(true);
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      await sendEmailVerification(auth.currentUser);
+      setAuthNotice(`Verification email sent to ${auth.currentUser.email}. Open your inbox, click the link, then click "I Verified — Refresh".`);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not send verification email.');
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    if (!auth.currentUser) return;
+    setAuthSubmitting(true);
+    setAuthError('');
+    try {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true);
+      const allowed = await isUserAdmin(auth.currentUser);
+      onOwnerVerifiedChange(
+        allowed,
+        auth.currentUser.email || OWNER_ADMIN_EMAIL,
+        Boolean(auth.currentUser.emailVerified)
+      );
+      if (!allowed) {
+        setAuthError('Email is still not verified. Please click the verification link in your Gmail inbox first.');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not refresh verification status.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handlePrivatePasswordSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      onOwnerVerifiedChange(false, null, false);
+      setAuthError('Owner session expired. Please sign in again.');
+      return;
+    }
+
+    if (passwordMode === 'setup') {
+      if (adminPassword.length < 6) {
+        setAuthError('Choose a private admin password with at least 6 characters.');
+        return;
+      }
+      if (adminPassword !== confirmAdminPassword) {
+        setAuthError('Passwords do not match. Please type the same password twice.');
+        return;
+      }
+    } else if (!adminPassword) {
+      setAuthError('Please enter your private admin password.');
+      return;
+    }
+
+    setPasswordSubmitting(true);
+    try {
+      const idToken = await currentUser.getIdToken(true);
+      const endpoint =
+        passwordMode === 'setup' ? '/api/admin/owner/setup' : '/api/admin/owner/verify';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ passcode: adminPassword }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        token?: string;
+        actor?: string;
+        credential?: { salt: string; hash: string };
+      };
+      if (!res.ok || !data.token) {
+        if (res.status === 404) {
+          setPasswordMode('setup');
+        }
+        setAuthError(data.error || 'Incorrect admin password.');
+        return;
+      }
+
+      if (passwordMode === 'setup' && data.credential) {
+        try {
+          await saveOwnerSecurityHash(data.credential.salt, data.credential.hash);
+        } catch (saveErr) {
+          console.warn('Password saved for this session, cloud backup failed:', saveErr);
+          setCloudInitError(
+            `Admin password is active now, but cloud backup failed: ${formatCloudError(saveErr)}. Click Retry Sync after publishing Firestore rules.`
+          );
+        }
+      }
+
+      setAdminPassword('');
+      setConfirmAdminPassword('');
+      onAuthChange(data.token, data.actor || currentUser.email || OWNER_ADMIN_EMAIL);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to verify admin password.');
+    } finally {
+      setPasswordSubmitting(false);
+    }
+  };
+
+  const handleSignOutAll = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setShowDirectLinkHint(false);
+    setAdminPassword('');
+    setConfirmAdminPassword('');
+    setGmailPassword('');
+    try {
+      await signOut(auth);
+      onOwnerVerifiedChange(false, null, false);
+      onAuthChange(null, null, true);
+    } catch (err) {
+      console.error('Sign out error:', err);
+    }
+  };
+
+  const handleRetryCloudInit = async () => {
+    setCloudInitError(null);
+    try {
+      await initializeCloudStoreIfNeeded();
+      onCatalogChanged();
+    } catch (err) {
+      console.error('Cloud store retry failed:', err);
+      const u = auth.currentUser;
+      setCloudInitError(
+        `Cloud storage sync failed: ${formatCloudError(err)} | UID: ${u?.uid || 'none'} | Signed in: ${u?.email || 'none'} (verified: ${u?.emailVerified ? 'yes' : 'no'}) | DB: ${firebaseConfig.firestoreDatabaseId}. Please confirm Firestore rules are published and retry.`
+      );
+    }
+  };
+
   const handleRollback = async (logId: string) => {
     if (!token) return;
+    const targetLog = auditLogs.find((l) => l.id === logId);
+    if (!targetLog) return;
     setRollingBackId(logId);
     setAuditError(null);
     try {
-      const res = await fetch(`/api/admin/rollback/${encodeURIComponent(logId)}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) {
-        onAuthChange(null, null);
-        return;
-      }
-      const data = (await res.json()) as { account?: FreeFireAccount | null; error?: string };
-      if (!res.ok) {
-        setAuditError(data.error || 'Rollback failed.');
-        return;
-      }
-      if (data.account) {
-        onAccountUpdated(data.account);
-      }
-      await handleRefreshAll();
+      await rollbackAuditLogInCloud(targetLog, adminAccounts, actor || 'Store Admin');
       await fetchAuditLogs();
-    } catch {
-      setAuditError('Network error during rollback.');
+    } catch (err) {
+      setAuditError(`Rollback failed in cloud storage: ${formatCloudError(err)}`);
     } finally {
       setRollingBackId(null);
     }
   };
 
-  if (statusLoading && !adminStatus) {
+  if (!authReady) {
     return (
       <main className="flex-1 max-w-[1440px] mx-auto w-full px-4 md:px-8 py-12 flex items-center justify-center">
         <div className="flex items-center gap-3 text-cyan font-label">
           <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-          <span>Checking Admin status...</span>
+          <span>Checking Admin access...</span>
         </div>
       </main>
     );
   }
 
-  // Unauthenticated gate (with secure first-run setup when ADMIN_ACCESS_CODE is unset)
-  if (!token) {
+  // LAYER 1: Owner Gmail Verification Gate (only soumya721429@gmail.com is allowed)
+  if (!ownerAllowed) {
+    const isWrongEmail = Boolean(signedInEmail && !isOwnerAdminEmail(signedInEmail));
+    const needsVerification = Boolean(signedInEmail && isOwnerAdminEmail(signedInEmail) && !ownerEmailVerified);
+
     return (
       <main className="flex-1 max-w-[1440px] mx-auto w-full px-4 md:px-8 py-12 flex flex-col items-center justify-center">
         <div className="w-full max-w-md rounded-2xl bg-card border border-cyan/35 p-7 shadow-[0_20px_60px_rgba(0,0,0,0.55)] flex flex-col gap-5">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan to-purple text-bg-main flex items-center justify-center shrink-0">
-              <KeyRound className="w-5 h-5" aria-hidden="true" />
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
               <h1 className="font-headline text-headline-sm text-text-primary">
-                {adminStatus?.needsBootstrap ? 'Set Up Admin Passcode' : 'Admin Sign In'}
+                Owner-Only Admin Login
               </h1>
               <p className="font-body text-body-sm text-text-secondary">
-                {adminStatus?.needsBootstrap
-                  ? 'First-run setup: claim your secure admin passcode.'
-                  : 'Enter your admin passcode to manage listings and photos.'}
+                Step 1 of 2 · Only the owner Gmail plus your private Admin Password can unlock this portal.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleAuthSubmit} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="font-label text-label-md text-text-secondary">
-                {adminStatus?.needsBootstrap ? 'New Admin Passcode (min 6 chars)' : 'Admin Passcode'}
+          <div className="rounded-lg bg-bg-secondary border border-cyan/20 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <span className="font-label text-[11px] text-cyan block">AUTHORIZED OWNER GMAIL</span>
+              <span className="font-mono text-mono-sm text-text-primary block truncate">
+                {OWNER_ADMIN_EMAIL}
               </span>
-              <input
-                type="password"
-                value={passcodeInput}
-                onChange={(e) => setPasscodeInput(e.target.value)}
-                autoComplete={adminStatus?.needsBootstrap ? 'new-password' : 'current-password'}
-                placeholder="Enter passcode..."
-                className="w-full h-11 px-3.5 rounded-lg bg-bg-secondary border border-cyan/30 text-text-primary placeholder:text-text-secondary/70 font-body text-body-md focus:border-cyan focus:ring-1 focus:ring-cyan focus:outline-none"
-              />
-            </label>
+            </div>
+            <Lock className="w-4 h-4 text-cyan shrink-0" aria-hidden="true" />
+          </div>
 
-            {authError && (
-              <div className="rounded-lg bg-danger/15 border border-danger/45 px-3 py-2 text-dark-error font-body text-body-sm">
-                {authError}
+          {isWrongEmail && (
+            <div className="rounded-lg bg-warning/15 border border-warning/45 px-3 py-2 text-warning font-body text-body-sm flex flex-col gap-2">
+              <span>
+                Currently signed in as <strong>{signedInEmail}</strong>. Access is strictly blocked for all other Gmail accounts.
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleSignOutAll()}
+                className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-bg-secondary border border-warning/50 text-warning hover:bg-warning/15 font-label text-label-sm cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign out &amp; switch account</span>
+              </button>
+            </div>
+          )}
+
+          {needsVerification && (
+            <div className="rounded-lg bg-warning/15 border border-warning/45 px-3 py-2.5 text-warning font-body text-body-sm flex flex-col gap-2.5">
+              <span>
+                Please verify <strong>{signedInEmail}</strong> before accessing the Admin Portal.
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={sendingVerification}
+                  onClick={() => void handleSendVerificationEmail()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-warning text-bg-main font-label text-label-sm font-bold cursor-pointer disabled:opacity-60"
+                >
+                  <MailCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{sendingVerification ? 'Sending...' : 'Send Verification Email'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authSubmitting}
+                  onClick={() => void handleRefreshVerification()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-bg-secondary border border-warning/50 text-warning font-label text-label-sm cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>I Verified — Refresh</span>
+                </button>
               </div>
-            )}
+            </div>
+          )}
 
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="btn-winter-3d w-full py-3 rounded-xl font-label text-label-lg font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {authSubmitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          {authNotice && (
+            <div className="rounded-lg bg-success/15 border border-success/45 px-3 py-2 text-success font-body text-body-sm">
+              {authNotice}
+            </div>
+          )}
+
+          {authError && (
+            <div className="rounded-lg bg-danger/15 border border-danger/45 px-3 py-2.5 text-dark-error font-body text-body-sm flex flex-col gap-2">
+              <span className="break-words">{authError}</span>
+              {showDirectLinkHint && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyStoreLink('admin')}
+                  className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-card border border-cyan/40 text-cyan hover:bg-cyan/15 font-label text-label-sm cursor-pointer"
+                >
+                  {copiedLink === 'admin' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Admin link copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Copy Admin link</span>
+                    </>
+                  )}
+                </button>
               )}
-              <span>{adminStatus?.needsBootstrap ? 'Claim Admin Access' : 'Unlock Admin Panel'}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={authSubmitting}
+            onClick={() => void handleGoogleSignIn()}
+            className="btn-winter-3d w-full py-3 rounded-xl font-label text-label-lg font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          >
+            {authSubmitting ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            )}
+            <span>{authSubmitting ? 'Verifying owner...' : 'Continue with Owner Google Account'}</span>
+          </button>
+
+          <div className="border-t border-cyan/15 pt-3 flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setShowEmailLogin((v) => !v);
+                setAuthError('');
+              }}
+              className="text-center font-label text-label-sm text-text-secondary hover:text-cyan transition-colors cursor-pointer"
+            >
+              {showEmailLogin ? 'Hide Gmail + Password option' : 'Or sign in with Owner Gmail & Password'}
             </button>
-          </form>
+
+            {showEmailLogin && (
+              <form onSubmit={(e) => void handleEmailPasswordSignIn(e)} className="flex flex-col gap-2.5">
+                <input
+                  type="email"
+                  value={OWNER_ADMIN_EMAIL}
+                  readOnly
+                  aria-label="Owner Gmail"
+                  className="w-full h-10 px-3 rounded-lg bg-bg-secondary/70 border border-cyan/20 text-text-secondary font-mono text-mono-sm cursor-not-allowed"
+                />
+                <input
+                  type="password"
+                  value={gmailPassword}
+                  onChange={(e) => setGmailPassword(e.target.value)}
+                  placeholder="Enter Firebase Gmail password"
+                  autoComplete="current-password"
+                  className="w-full h-10 px-3 rounded-lg bg-bg-secondary border border-cyan/30 text-text-primary placeholder:text-text-secondary/60 font-body text-body-sm focus:border-cyan focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={authSubmitting}
+                  className="w-full py-2.5 rounded-lg bg-purple/25 border border-purple/55 text-text-primary hover:bg-purple/35 font-label text-label-md font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {authSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <KeyRound className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>Sign in with Gmail &amp; Password</span>
+                </button>
+              </form>
+            )}
+          </div>
 
           <button
             type="button"
@@ -488,6 +812,141 @@ export function AdminDashboard({
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Back to Marketplace Catalog</span>
           </button>
+        </div>
+      </main>
+    );
+  }
+
+  // LAYER 2: Private Admin Password Gate (required even when owner Gmail is already signed in!)
+  if (!token) {
+    return (
+      <main className="flex-1 max-w-[1440px] mx-auto w-full px-4 md:px-8 py-12 flex flex-col items-center justify-center">
+        <div className="w-full max-w-md rounded-2xl bg-card border border-purple/45 p-7 shadow-[0_20px_60px_rgba(0,0,0,0.55)] flex flex-col gap-5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-purple to-cyan text-bg-main flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="font-headline text-headline-sm text-text-primary">
+                {passwordMode === 'setup'
+                  ? 'Set Private Admin Password'
+                  : 'Enter Private Admin Password'}
+              </h1>
+              <p className="font-body text-body-sm text-text-secondary">
+                Step 2 of 2 · Owner Gmail verified ({signedInEmail || OWNER_ADMIN_EMAIL}).
+              </p>
+            </div>
+          </div>
+
+          {passwordCheckLoading ? (
+            <div className="flex items-center justify-center gap-2.5 py-6 text-cyan font-label text-label-md">
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              <span>Checking security lock...</span>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handlePrivatePasswordSubmit(e)} className="flex flex-col gap-3.5">
+              {passwordMode === 'setup' && (
+                <div className="rounded-lg bg-cyan/10 border border-cyan/30 px-3 py-2 text-text-secondary font-body text-[12px]">
+                  Your previous temporary password needs to be saved once to permanent cloud storage. Set your private password below — it will stay locked permanently across refreshes and restarts.
+                </div>
+              )}
+
+              {authError && (
+                <div className="rounded-lg bg-danger/15 border border-danger/45 px-3 py-2 text-dark-error font-body text-body-sm">
+                  {authError}
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label className="font-label text-label-sm text-cyan" htmlFor="private-admin-password">
+                  {passwordMode === 'setup' ? 'Create Private Admin Password' : 'Private Admin Password'}
+                </label>
+                <div className="relative">
+                  <input
+                    id="private-admin-password"
+                    type={showPasswordText ? 'text' : 'password'}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder={
+                      passwordMode === 'setup'
+                        ? 'Minimum 6 characters'
+                        : 'Enter your private admin password'
+                    }
+                    autoComplete={passwordMode === 'setup' ? 'new-password' : 'current-password'}
+                    autoFocus
+                    className="w-full h-11 pl-3 pr-10 rounded-lg bg-bg-secondary border border-cyan/35 text-text-primary placeholder:text-text-secondary/60 font-body text-body-sm focus:border-cyan focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPasswordText ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPasswordText((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-cyan cursor-pointer"
+                  >
+                    {showPasswordText ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {passwordMode === 'setup' && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="font-label text-label-sm text-cyan" htmlFor="confirm-admin-password">
+                    Confirm Private Admin Password
+                  </label>
+                  <input
+                    id="confirm-admin-password"
+                    type={showPasswordText ? 'text' : 'password'}
+                    value={confirmAdminPassword}
+                    onChange={(e) => setConfirmAdminPassword(e.target.value)}
+                    placeholder="Re-enter your private password"
+                    autoComplete="new-password"
+                    className="w-full h-11 px-3 rounded-lg bg-bg-secondary border border-cyan/35 text-text-primary placeholder:text-text-secondary/60 font-body text-body-sm focus:border-cyan focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={passwordSubmitting}
+                className="btn-winter-3d w-full py-3 rounded-xl font-label text-label-lg font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-1"
+              >
+                {passwordSubmitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>
+                  {passwordSubmitting
+                    ? 'Unlocking...'
+                    : passwordMode === 'setup'
+                      ? 'Save Password & Unlock Admin'
+                      : 'Unlock Admin Portal'}
+                </span>
+              </button>
+            </form>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-cyan/15">
+            <button
+              type="button"
+              onClick={onBackToCatalog}
+              className="inline-flex items-center gap-1.5 text-text-secondary hover:text-cyan transition-colors font-body text-body-sm cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Back to Store</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOutAll()}
+              className="inline-flex items-center gap-1.5 text-text-secondary hover:text-dark-error transition-colors font-label text-label-sm cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </main>
     );
@@ -589,14 +1048,36 @@ export function AdminDashboard({
           </button>
           <button
             type="button"
-            onClick={() => onAuthChange(null, null)}
+            onClick={() => onAuthChange(null, null, false)}
+            className="px-3.5 py-2 rounded-lg bg-bg-section border border-purple/40 text-text-secondary hover:text-purple font-label text-label-md inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Lock className="w-4 h-4" aria-hidden="true" />
+            <span>Lock</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSignOutAll()}
             className="px-3.5 py-2 rounded-lg bg-bg-section border border-danger/35 text-text-secondary hover:text-dark-error font-label text-label-md inline-flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-4 h-4" aria-hidden="true" />
-            <span>Lock</span>
+            <span>Sign Out</span>
           </button>
         </div>
       </div>
+
+      {cloudInitError && (
+        <div className="rounded-xl bg-warning/15 border border-warning/45 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-warning font-body text-body-sm">
+          <span>{cloudInitError}</span>
+          <button
+            type="button"
+            onClick={() => void handleRetryCloudInit()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card border border-warning/50 text-warning hover:bg-warning/15 font-label text-label-sm cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Retry Sync</span>
+          </button>
+        </div>
+      )}
 
       {/* Separate Shareable Links Bar */}
       <div className="rounded-xl bg-bg-section border border-cyan/25 p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -660,8 +1141,16 @@ export function AdminDashboard({
       {tab === 'manage' && token && (
         <AdminAccountEditor
           token={token}
+          actor={actor || 'Store Admin'}
           accounts={adminAccounts}
           initialAccountId={selectedId}
+          onAccountUpdated={(saved) => {
+            setAdminAccounts((prev) => {
+              const exists = prev.some((a) => a.id === saved.id);
+              return exists ? prev.map((a) => (a.id === saved.id ? saved : a)) : [saved, ...prev];
+            });
+            onAccountUpdated(saved);
+          }}
           onRefreshAll={handleRefreshAll}
           onAuthExpired={() => onAuthChange(null, null)}
         />
@@ -725,7 +1214,7 @@ export function AdminDashboard({
                     className="rounded-xl bg-bg-secondary border border-danger/35 overflow-hidden flex flex-col justify-between"
                   >
                     <div className="relative aspect-video bg-bg-main overflow-hidden border-b border-danger/25">
-                      <img
+                      <SmartImg
                         src={acc.imageUrl}
                         alt={acc.title}
                         className="w-full h-full object-cover grayscale-[55%] brightness-[0.65]"
@@ -850,7 +1339,7 @@ export function AdminDashboard({
                   }`}
                 >
                   {review.screenshotUrl && (
-                    <img
+                    <SmartImg
                       src={review.screenshotUrl}
                       alt={`Proof by ${review.handle}`}
                       className="w-full aspect-video object-cover border-b border-cyan/20"

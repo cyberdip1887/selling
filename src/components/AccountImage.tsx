@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Crosshair } from 'lucide-react';
 import type { FreeFireAccount } from '../shared/types';
+import { SmartImg } from './SmartImg';
 
 interface AccountImageProps {
   account: FreeFireAccount;
@@ -38,7 +39,7 @@ export function AccountImage({
   return (
     <div className="relative w-full h-full bg-bg-secondary overflow-hidden">
       {!isLoaded && <div className="absolute inset-0 skeleton-shimmer" aria-hidden="true" />}
-      <img
+      <SmartImg
         key={src}
         src={src}
         alt={altOverride || account.imageAlt}

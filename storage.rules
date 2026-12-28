@@ -1,0 +1,61 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerAdmin() {
+      return isVerifiedEmail() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'soumya721429@gmail.com') ||
+        ('firebase' in request.auth.token &&
+          'identities' in request.auth.token.firebase &&
+          'email' in request.auth.token.firebase.identities &&
+          request.auth.token.firebase.identities.email is list &&
+          'soumya721429@gmail.com' in request.auth.token.firebase.identities.email) ||
+        request.auth.uid == 'aRFWS5oHaGd1NTFAIpdwliD645J3'
+      );
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || (
+        isVerifiedEmail() &&
+        firestore.exists(/databases/ai-studio-8dbd46c0-abb2-4dbb-92f6-19e0d69257a2/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isAllowedImage() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Account profile and gallery screenshots: public storefront read, verified admin write only.
+    match /accounts/{accountId}/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isAllowedImage();
+      allow delete: if isAdmin();
+    }
+
+    // Buyer review proof screenshots: public read, validated image creation, admin-only edit/delete.
+    match /reviews/{allPaths=**} {
+      allow read: if true;
+      allow create: if isAllowedImage();
+      allow update, delete: if isAdmin();
+    }
+
+    // Default deny for everything else.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -19,6 +19,7 @@ import {
 import { formatCountdown, getSoldOutRemainingMs } from '../shared/soldStatus';
 import type { AccountReview, FreeFireAccount } from '../shared/types';
 import { AccountImage } from './AccountImage';
+import { SmartImg } from './SmartImg';
 import { CustomerFeedbackSection } from './CustomerFeedbackSection';
 
 export interface SavedOrder {
@@ -109,8 +110,15 @@ export function AccountDetail({
       ? 'bg-purple/90 text-text-primary border border-purple/50'
       : 'bg-cyan text-bg-main border border-cyan/70 font-bold';
 
-  const whatsappMessage = `Hi ${account.seller.name.split(' ')[0]}, I completed payment for ${account.title} (UID #${account.uid}, Order ${activeOrderRef}). Ready for bind transfer.`;
-  const whatsappUrl = `https://wa.me/${account.seller.phoneDigits}?text=${encodeURIComponent(whatsappMessage)}`;
+  const rawDigits = (account.seller.phoneDigits || account.seller.phoneDisplay || '918695119855').replace(
+    /[^0-9]/g,
+    ''
+  );
+  const waDigits = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits || '918695119855';
+  const ownerName = account.seller.name || 'Dip';
+  const whatsappDisplay = account.seller.phoneDisplay || '8695119855';
+  const whatsappMessage = `Hi ${ownerName.split(' ')[0]}, I completed payment for ${account.title} (UID #${account.uid}, ID No ${account.seller.sellerId}, Order ${activeOrderRef}). Ready for bind transfer.`;
+  const whatsappUrl = `https://wa.me/${waDigits}?text=${encodeURIComponent(whatsappMessage)}`;
 
   return (
     <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 py-6 flex flex-col gap-10">
@@ -200,7 +208,7 @@ export function AccountDetail({
                         : 'border-cyan/20 opacity-75 hover:opacity-100'
                     }`}
                   >
-                    <img
+                    <SmartImg
                       src={imgUrl}
                       alt={`${account.title} screenshot ${idx + 1}`}
                       referrerPolicy="no-referrer"
@@ -560,19 +568,24 @@ export function AccountDetail({
                 VERIFIED OWNER
               </span>
               <span className="font-title text-title-md text-text-primary">
-                {account.seller.name}
+                {ownerName}
               </span>
             </div>
-            <div className="rounded-xl bg-card border border-cyan/20 p-3.5">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl bg-card border border-whatsapp/40 hover:border-whatsapp p-3.5 transition-colors block"
+            >
               <span className="font-label text-label-sm text-text-secondary block">
                 WHATSAPP DESK
               </span>
-              <span className="font-mono text-mono-md text-cyan tabular-nums">
-                {account.seller.phoneDisplay}
+              <span className="font-mono text-mono-md text-cyan hover:text-whatsapp tabular-nums transition-colors">
+                {whatsappDisplay}
               </span>
-            </div>
+            </a>
             <div className="rounded-xl bg-card border border-cyan/20 p-3.5">
-              <span className="font-label text-label-sm text-text-secondary block">SELLER ID</span>
+              <span className="font-label text-label-sm text-text-secondary block">ID NO</span>
               <span className="font-mono text-mono-md text-text-primary tabular-nums">
                 {account.seller.sellerId}
               </span>
@@ -655,7 +668,7 @@ export function AccountDetail({
                 <ChevronLeft className="w-6 h-6" aria-hidden="true" />
               </button>
             )}
-            <img
+            <SmartImg
               src={gallery[lightboxIndex]}
               alt={`${account.title} screenshot ${lightboxIndex + 1}`}
               referrerPolicy="no-referrer"
@@ -695,7 +708,7 @@ export function AccountDetail({
                       : 'border-cyan/20 opacity-55 hover:opacity-100'
                   }`}
                 >
-                  <img
+                  <SmartImg
                     src={imgUrl}
                     alt={`Thumbnail ${idx + 1}`}
                     referrerPolicy="no-referrer"

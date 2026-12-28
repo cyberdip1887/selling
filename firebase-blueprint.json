@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store administrator registry document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "FreeFireAccount": {
+      "title": "FreeFireAccount",
+      "description": "Permanent Free Fire account listing stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "uid": { "type": "string", "minLength": 4, "maxLength": 30, "pattern": "^[0-9]+$" },
+        "server": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "tier": { "type": "string", "enum": ["Grandmaster", "Heroic", "OG Veteran", "Diamond"] },
+        "tierBadgeStyle": { "type": "string", "enum": ["primary", "tertiary"] },
+        "level": { "type": "number" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["Available", "Reserved", "Sold", "Archived"] },
+        "shortDescription": { "type": "string", "maxLength": 1000 },
+        "kdRatio": { "type": "string", "maxLength": 60 },
+        "headshotRate": { "type": "string", "maxLength": 60 },
+        "matchesPlayed": { "type": "string", "maxLength": 60 },
+        "totalBooyahs": { "type": "string", "maxLength": 60 },
+        "bindType": { "type": "string", "maxLength": 80 },
+        "bindTransferNote": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "additionalImages": { "type": "array" },
+        "imageAlt": { "type": "string", "maxLength": 200 },
+        "fallbackGradient": { "type": "string", "maxLength": 120 },
+        "tags": { "type": "array" },
+        "vaultHighlights": { "type": "object" },
+        "armory": { "type": "object" },
+        "seller": { "type": "object" },
+        "profileStatsOverride": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "soldAt": { "type": "string", "format": "date-time" },
+        "sortOrder": { "type": "number" }
+      },
+      "required": [
+        "id",
+        "title",
+        "uid",
+        "server",
+        "tier",
+        "tierBadgeStyle",
+        "level",
+        "price",
+        "status",
+        "shortDescription",
+        "kdRatio",
+        "headshotRate",
+        "matchesPlayed",
+        "totalBooyahs",
+        "bindType",
+        "bindTransferNote",
+        "imageUrl",
+        "additionalImages",
+        "imageAlt",
+        "fallbackGradient",
+        "tags",
+        "vaultHighlights",
+        "armory",
+        "seller",
+        "updatedAt"
+      ]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed permanent screenshot asset stored outside ephemeral container disk.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "minLength": 30, "maxLength": 920000, "pattern": "^data:image/(jpeg|png|webp);base64," },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "kind": { "type": "string", "enum": ["account", "review"] },
+        "sizeBytes": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "dataUrl", "mimeType", "kind", "sizeBytes", "createdAt"]
+    },
+    "AccountReview": {
+      "title": "AccountReview",
+      "description": "Permanent customer feedback and proof screenshot review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "badge": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "comment": { "type": "string", "minLength": 8, "maxLength": 600 },
+        "purchaseNote": { "type": "string", "maxLength": 160 },
+        "rating": { "type": "number" },
+        "screenshotUrl": { "type": "string", "maxLength": 300 },
+        "accountTag": { "type": "string", "maxLength": 120 },
+        "verifiedOrderRef": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["published", "hidden"] },
+        "isStoreSeed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "handle", "badge", "comment", "purchaseNote", "rating", "status", "isStoreSeed", "createdAt"]
+    },
+    "BuyerOrder": {
+      "title": "BuyerOrder",
+      "description": "Private buyer escrow reservation order visible only to admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderRef": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountUid": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "price": { "type": "number" },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "buyerHandle": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["reserved", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderRef", "accountId", "accountTitle", "accountUid", "price", "paymentMethod", "status", "createdAt"]
+    },
+    "StoreRulesConfig": {
+      "title": "StoreRulesConfig",
+      "description": "Store rules, admin WhatsApp lines, social links, and banners.",
+      "type": "object",
+      "properties": {
+        "storeBrand": { "type": "string", "maxLength": 80 },
+        "welcomeTitle": { "type": "string", "maxLength": 160 },
+        "welcomeSubtitle": { "type": "string", "maxLength": 400 },
+        "noticeBanner": { "type": "string", "maxLength": 160 },
+        "adminPhones": { "type": "array" },
+        "socialLinks": { "type": "array" },
+        "sellerRules": { "type": "array" },
+        "buyerRules": { "type": "array" },
+        "safetyNotices": { "type": "array" },
+        "closingTitle": { "type": "string", "maxLength": 120 },
+        "closingSubtitle": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "storeBrand",
+        "welcomeTitle",
+        "welcomeSubtitle",
+        "noticeBanner",
+        "adminPhones",
+        "socialLinks",
+        "sellerRules",
+        "buyerRules",
+        "safetyNotices",
+        "closingTitle",
+        "closingSubtitle",
+        "updatedAt"
+      ]
+    },
+    "StoreMeta": {
+      "title": "StoreMeta",
+      "description": "Initialization sentinel document preventing demo data from overwriting permanent edits.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Admin audit history snapshot enabling rollback of changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 60 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "accountTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "ai_update",
+            "manual_update",
+            "rollback",
+            "screenshot_replace",
+            "account_create",
+            "account_delete",
+            "account_replace"
+          ]
+        },
+        "actor": { "type": "string", "maxLength": 100 },
+        "approvedFields": { "type": "array" },
+        "rolledBackBy": { "type": "string", "maxLength": 128 },
+        "before": { "type": "object" },
+        "after": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timestamp", "accountId", "accountTitle", "action", "actor", "approvedFields", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin UID allowlist for privileged store management."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/FreeFireAccount" },
+      "description": "Permanent Free Fire account listings displayed on the storefront."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Permanent cloud storage for compressed account screenshots and review proof images."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AccountReview" },
+      "description": "Permanent customer reviews and proof screenshots (never auto-purged)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/BuyerOrder" },
+      "description": "Private buyer escrow reservation orders visible only to admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreRulesConfig" },
+      "description": "Store rules configuration ('rules') and initialization sentinel ('meta')."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Admin change history and rollback snapshots."
+    }
+  }
+}

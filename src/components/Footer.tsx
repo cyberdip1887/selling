@@ -2,14 +2,12 @@ interface FooterProps {
   onNavigateCatalog: () => void;
   onNavigateDetail: () => void;
   onNavigateHandoff: () => void;
-  onNavigateAdmin: () => void;
 }
 
 export function Footer({
   onNavigateCatalog,
   onNavigateDetail,
   onNavigateHandoff,
-  onNavigateAdmin,
 }: FooterProps) {
   return (
     <footer className="bg-bg-secondary border-t border-cyan/20 mt-auto">
@@ -44,16 +42,6 @@ export function Footer({
           >
             WhatsApp Desk
           </button>
-          <a
-            href="/admin"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigateAdmin();
-            }}
-            className="text-text-secondary/65 hover:text-cyan transition-colors cursor-pointer whitespace-nowrap font-body text-body-sm"
-          >
-            Admin
-          </a>
         </div>
       </div>
     </footer>

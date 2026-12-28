@@ -11,7 +11,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { submitReviewToCloud } from '../lib/storeDb';
 import type { AccountReview } from '../shared/types';
+import { SmartImg } from './SmartImg';
 
 interface CustomerFeedbackSectionProps {
   reviews: AccountReview[];
@@ -115,26 +117,15 @@ export function CustomerFeedbackSection({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/reviews', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          handle: handle.trim(),
-          rating,
-          orderRef: selectedOrderRef.trim() || undefined,
-          comment: comment.trim(),
-          screenshotDataUrl: screenshotDataUrl || undefined,
-        }),
+      const created = await submitReviewToCloud({
+        handle: handle.trim(),
+        rating,
+        orderRef: selectedOrderRef.trim() || undefined,
+        comment: comment.trim(),
+        screenshotDataUrl: screenshotDataUrl || undefined,
       });
-      const data = (await res.json()) as { review?: AccountReview; error?: string };
-      if (!res.ok || !data.review) {
-        setFormError(data.error || 'Could not submit your feedback. Please try again.');
-        return;
-      }
 
-      onReviewSubmitted?.(data.review);
+      onReviewSubmitted?.(created);
       setHandle('');
       setRating(5);
       setSelectedOrderRef('');
@@ -142,10 +133,15 @@ export function CustomerFeedbackSection({
       setScreenshotDataUrl(null);
       setScreenshotName('');
       setModalOpen(false);
-      setSuccessNotice('Thank you! Your feedback and proof screenshot are now live.');
+      setSuccessNotice('Thank you! Your feedback and proof screenshot are saved permanently.');
       window.setTimeout(() => setSuccessNotice(null), 5000);
-    } catch {
-      setFormError('Network error while submitting feedback. Please retry.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setFormError(
+        msg.includes('too large')
+          ? msg
+          : 'Could not save your feedback to cloud storage. Please try again.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -279,7 +275,7 @@ export function CustomerFeedbackSection({
                   }}
                   className="relative aspect-video w-full overflow-hidden border-b border-cyan/20 bg-bg-secondary block cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan shrink-0"
                 >
-                  <img
+                  <SmartImg
                     src={review.screenshotUrl}
                     alt={`Proof screenshot uploaded by ${review.handle}`}
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -547,7 +543,7 @@ export function CustomerFeedbackSection({
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <img
+            <SmartImg
               src={lightboxUrl}
               alt={lightboxTitle}
               className="w-full max-h-[80vh] object-contain bg-bg-main"

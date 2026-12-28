@@ -8,6 +8,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { createOrderInCloud } from '../lib/storeDb';
 import type { BuyerOrder, FreeFireAccount } from '../shared/types';
 import type { SavedOrder } from './AccountDetail';
 
@@ -52,35 +53,24 @@ export function EscrowCheckoutModal({
     setValidationError('');
     setSubmitting(true);
     try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          accountId: account.id,
-          paymentMethod,
-          buyerHandle: buyerHandle.trim() || undefined,
-        }),
-      });
-      const data = (await res.json()) as { order?: BuyerOrder; error?: string };
-      if (!res.ok || !data.order) {
-        setValidationError(data.error || 'Could not create your escrow order. Please try again.');
-        return;
-      }
+      const created = await createOrderInCloud(
+        account,
+        paymentMethod,
+        buyerHandle.trim() || undefined
+      );
 
       const saved: SavedOrder = {
-        orderRef: data.order.orderRef,
-        paymentMethod: data.order.paymentMethod,
-        buyerContact: buyerHandle.trim() || data.order.orderRef,
-        timestamp: new Date(data.order.createdAt).toLocaleTimeString([], {
+        orderRef: created.orderRef,
+        paymentMethod: created.paymentMethod,
+        buyerContact: buyerHandle.trim() || created.orderRef,
+        timestamp: new Date(created.createdAt).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
         }),
       };
-      onConfirmOrder(saved, data.order);
+      onConfirmOrder(saved, created);
     } catch {
-      setValidationError('Network error while creating your order. Please retry.');
+      setValidationError('Could not save your escrow order right now. Please try again.');
     } finally {
       setSubmitting(false);
     }

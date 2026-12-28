@@ -30,6 +30,18 @@ const VALID_STATUSES = new Set<AccountStatus>(['Available', 'Reserved', 'Sold', 
 
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours (admin)
+const OWNER_ADMIN_EMAIL = 'soumya721429@gmail.com';
+
+let firebaseApiKey = '';
+try {
+  const cfgPath = path.join(ROOT_DIR, 'firebase-applet-config.json');
+  if (fs.existsSync(cfgPath)) {
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { apiKey?: string };
+    firebaseApiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey : '';
+  }
+} catch {
+  firebaseApiKey = '';
+}
 
 const VALID_RULE_COLORS = new Set<RuleColorTheme>([
   'amber',
@@ -72,6 +84,68 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function formatAutoIdNo(num: number): string {
+  return `#ID-${String(Math.max(1, num)).padStart(2, '0')}`;
+}
+
+function getNextAutoIdNo(accounts: FreeFireAccount[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /#?\s*ID[-\s]*(\d+)/i.exec(acc.seller?.sellerId || '');
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (!Number.isNaN(parsed) && parsed > maxNum) {
+        maxNum = parsed;
+      }
+    }
+  }
+  return formatAutoIdNo(maxNum > 0 ? maxNum + 1 : accounts.length + 1);
+}
+
+function normalizeWhatsappDigits(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (!digits) return '918695119855';
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+function migrateAccountSellers(accounts: FreeFireAccount[]): { accounts: FreeFireAccount[]; changed: boolean } {
+  let changed = false;
+  let seq = 1;
+  const legacyNames = new Set(['Arjun "Viper" S.', 'Deep & Musu X FF Store', '']);
+  const legacyPhones = new Set(['+91 98765 43210', '+91 70016 55188', '']);
+  const legacySellerIds = new Set(['#BV-SELLER-09', '#DM-STORE', '']);
+
+  const nextAccounts = accounts.map((acc) => {
+    const current = acc.seller || {
+      name: 'Dip',
+      phoneDisplay: '8695119855',
+      phoneDigits: '918695119855',
+      sellerId: '',
+      replyTime: '~3 MIN REPLY',
+      defaultOrderRef: '#BV-88412',
+    };
+    const nextSeller = { ...current };
+
+    if (legacyNames.has((nextSeller.name || '').trim())) {
+      nextSeller.name = 'Dip';
+      changed = true;
+    }
+    if (legacyPhones.has((nextSeller.phoneDisplay || '').trim())) {
+      nextSeller.phoneDisplay = '8695119855';
+      nextSeller.phoneDigits = '918695119855';
+      changed = true;
+    }
+    if (legacySellerIds.has((nextSeller.sellerId || '').trim())) {
+      nextSeller.sellerId = formatAutoIdNo(seq);
+      changed = true;
+    }
+    seq += 1;
+    return { ...acc, seller: nextSeller };
+  });
+
+  return { accounts: nextAccounts, changed };
+}
+
 function loadStore(): StoreSchema {
   ensureDirectories();
   if (fs.existsSync(STORE_PATH)) {
@@ -79,12 +153,13 @@ function loadStore(): StoreSchema {
       const raw = fs.readFileSync(STORE_PATH, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<StoreSchema>;
       if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
-        // Strip any legacy dummy/seed reviews so only real verified-buyer reviews remain
+        // Preserve all real customer feedback permanently (with or without an order ref)
         const realReviews = Array.isArray(parsed.reviews)
-          ? parsed.reviews.filter((r) => !r.isStoreSeed && Boolean(r.verifiedOrderRef))
+          ? parsed.reviews.filter((r) => !r.isStoreSeed)
           : [];
-        return {
-          accounts: parsed.accounts,
+        const migrated = migrateAccountSellers(parsed.accounts);
+        const loaded: StoreSchema = {
+          accounts: migrated.accounts,
           reviews: realReviews,
           orders: Array.isArray(parsed.orders) ? parsed.orders : [],
           auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
@@ -95,6 +170,10 @@ function loadStore(): StoreSchema {
               : clone(DEFAULT_RULES_CONFIG),
           adminCredential: parsed.adminCredential ?? null,
         };
+        if (migrated.changed) {
+          saveStore(loaded);
+        }
+        return loaded;
       }
     } catch (err) {
       console.error('Failed to read store, re-initializing from seed data:', err);
@@ -269,6 +348,43 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   }
   (req as Request & { adminActor?: string }).adminActor = actor;
   next();
+}
+
+async function verifyOwnerFirebaseToken(
+  req: Request
+): Promise<{ uid: string; email: string } | null> {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const idToken = header.slice('Bearer '.length).trim();
+  if (!idToken || !firebaseApiKey) return null;
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+      }>;
+    };
+    const user = data.users?.[0];
+    if (!user || !user.localId || !user.email || user.emailVerified !== true) {
+      return null;
+    }
+    if (user.email.trim().toLowerCase() !== OWNER_ADMIN_EMAIL.toLowerCase()) {
+      return null;
+    }
+    return { uid: user.localId, email: user.email };
+  } catch {
+    return null;
+  }
 }
 
 function detectImageMimeFromBytes(buffer: Buffer): string | null {
@@ -675,8 +791,122 @@ async function startServer() {
     });
   });
 
-  // One-time first-run admin claim when ADMIN_ACCESS_CODE is unset
-  app.post('/api/admin/bootstrap', (req, res) => {
+  // Two-layer owner-only admin password endpoints (require verified soumya721429@gmail.com Firebase ID token)
+  app.post('/api/admin/owner/status', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Only verified store owner Gmail is authorized.' });
+      return;
+    }
+    const hasEnvPasscode = Boolean(process.env.ADMIN_ACCESS_CODE?.trim());
+    const hasServerCredential = Boolean(store.adminCredential?.hash && store.adminCredential?.salt);
+    res.json({ hasEnvPasscode, hasServerCredential, email: owner.email });
+  });
+
+  app.post('/api/admin/owner/sync-credential', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Only verified store owner Gmail is authorized.' });
+      return;
+    }
+    if (process.env.ADMIN_ACCESS_CODE?.trim()) {
+      res.json({ synced: false, managedByEnv: true });
+      return;
+    }
+    if (store.adminCredential) {
+      res.json({ synced: true, alreadyPresent: true });
+      return;
+    }
+    const salt = sanitizeText(req.body?.salt, 128);
+    const hash = sanitizeText(req.body?.hash, 256);
+    if (!/^[a-f0-9]{16,128}$/i.test(salt) || !/^[a-f0-9]{64,256}$/i.test(hash)) {
+      res.status(400).json({ error: 'Invalid stored credential format.' });
+      return;
+    }
+    store.adminCredential = {
+      salt,
+      hash,
+      createdAt: new Date().toISOString(),
+    };
+    saveStore(store);
+    res.json({ synced: true });
+  });
+
+  app.post('/api/admin/owner/setup', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Only verified store owner Gmail is authorized.' });
+      return;
+    }
+    if (process.env.ADMIN_ACCESS_CODE?.trim()) {
+      res.status(403).json({
+        error: 'Admin password is managed via ADMIN_ACCESS_CODE in Settings -> Secrets.',
+      });
+      return;
+    }
+    const forceReset = Boolean(req.body?.forceReset);
+    if (store.adminCredential && !forceReset) {
+      res.status(409).json({ error: 'Admin password is already set. Please enter it to unlock.' });
+      return;
+    }
+    const passcode = sanitizeText(req.body?.passcode, 128);
+    if (passcode.length < 6) {
+      res.status(400).json({ error: 'Choose a secure admin password with at least 6 characters.' });
+      return;
+    }
+    const { salt, hash } = hashPassword(passcode);
+    store.adminCredential = {
+      salt,
+      hash,
+      createdAt: new Date().toISOString(),
+    };
+    saveStore(store);
+    const actor = owner.email;
+    res.json({ token: signToken(actor), actor, credential: { salt, hash } });
+  });
+
+  app.post('/api/admin/owner/verify', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Only verified store owner Gmail is authorized.' });
+      return;
+    }
+    const passcode = sanitizeText(req.body?.passcode, 128);
+    if (!passcode) {
+      res.status(400).json({ error: 'Enter your private admin password.' });
+      return;
+    }
+
+    const envCode = process.env.ADMIN_ACCESS_CODE?.trim();
+    if (envCode) {
+      if (!verifySecretString(passcode, envCode)) {
+        res.status(401).json({ error: 'Incorrect admin password.' });
+        return;
+      }
+      res.json({ token: signToken(owner.email), actor: owner.email });
+      return;
+    }
+
+    if (!store.adminCredential) {
+      res.status(404).json({ error: 'No admin password saved yet. Please create one.' });
+      return;
+    }
+
+    const ok = verifyScryptPassword(passcode, store.adminCredential.salt, store.adminCredential.hash);
+    if (!ok) {
+      res.status(401).json({ error: 'Incorrect admin password.' });
+      return;
+    }
+    res.json({ token: signToken(owner.email), actor: owner.email });
+  });
+
+  // One-time first-run admin claim when ADMIN_ACCESS_CODE is unset (protected by verified owner token)
+  app.post('/api/admin/bootstrap', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Only verified store owner Gmail can claim the admin password.' });
+      return;
+    }
     if (process.env.ADMIN_ACCESS_CODE?.trim()) {
       res.status(403).json({
         error: 'Admin passcode is managed via ADMIN_ACCESS_CODE environment configuration.',
@@ -699,13 +929,18 @@ async function startServer() {
       createdAt: new Date().toISOString(),
     };
     saveStore(store);
-    const actor = 'Store Admin';
+    const actor = owner.email;
     const token = signToken(actor);
     res.json({ token, actor });
   });
 
   // Admin login
-  app.post('/api/admin/login', (req, res) => {
+  app.post('/api/admin/login', async (req, res) => {
+    const owner = await verifyOwnerFirebaseToken(req);
+    if (!owner) {
+      res.status(403).json({ error: 'Sign in with your verified store owner Gmail first.' });
+      return;
+    }
     const passcode = sanitizeText(req.body?.passcode, 128);
     if (!passcode) {
       res.status(400).json({ error: 'Enter your admin passcode.' });
@@ -718,7 +953,7 @@ async function startServer() {
         res.status(401).json({ error: 'Incorrect admin passcode.' });
         return;
       }
-      const actor = 'Store Admin';
+      const actor = owner.email;
       res.json({ token: signToken(actor), actor });
       return;
     }
@@ -733,7 +968,7 @@ async function startServer() {
       res.status(401).json({ error: 'Incorrect admin passcode.' });
       return;
     }
-    const actor = 'Store Admin';
+    const actor = owner.email;
     res.json({ token: signToken(actor), actor });
   });
 
@@ -830,13 +1065,22 @@ async function startServer() {
       newId = `${newId}-${Date.now().toString(36).slice(-4)}`;
     }
 
-    const defaultSeller = store.accounts[0]?.seller || {
-      name: 'Deep & Musu X FF Store',
-      phoneDisplay: '+91 70016 55188',
-      phoneDigits: '917001655188',
-      sellerId: '#DM-STORE',
-      replyTime: 'Avg. reply: < 5 min',
-      defaultOrderRef: '#FF-NEW-001',
+    const manualIdNo = sanitizeText(body.sellerId, 32);
+    const computedIdNo =
+      !manualIdNo || manualIdNo.toLowerCase() === 'auto'
+        ? getNextAutoIdNo(store.accounts)
+        : manualIdNo;
+    const ownerName = sanitizeText(body.sellerName, 60) || 'Dip';
+    const whatsappDisplay = sanitizeText(body.whatsappDisplay, 30) || '8695119855';
+    const whatsappDigits = normalizeWhatsappDigits(whatsappDisplay);
+
+    const defaultSeller = {
+      name: ownerName,
+      phoneDisplay: whatsappDisplay,
+      phoneDigits: whatsappDigits,
+      sellerId: computedIdNo,
+      replyTime: '~3 MIN REPLY',
+      defaultOrderRef: `#BV-${Math.floor(10000 + crypto.randomInt(0, 89999))}`,
     };
 
     const rawVault = (body.vaultHighlights && typeof body.vaultHighlights === 'object'
@@ -1261,8 +1505,32 @@ async function startServer() {
 
     // Keep immutable record ID; preserve price/seller/status/bindType during AI-only updates
     next.id = before.id;
-    next.seller = before.seller;
-    if (!allowFullEdit) {
+    next.seller = clone(before.seller);
+    if (allowFullEdit) {
+      if (approvedSet.has('sellerId') && typeof updates.sellerId === 'string') {
+        const val = sanitizeText(updates.sellerId, 32);
+        next.seller.sellerId =
+          !val || val.toLowerCase() === 'auto'
+            ? getNextAutoIdNo(store.accounts.filter((a) => a.id !== before.id))
+            : val;
+        appliedFields.push('sellerId');
+      }
+      if (approvedSet.has('sellerName') && typeof updates.sellerName === 'string') {
+        const val = sanitizeText(updates.sellerName, 60);
+        if (val) {
+          next.seller.name = val;
+          appliedFields.push('sellerName');
+        }
+      }
+      if (approvedSet.has('whatsappDisplay') && typeof updates.whatsappDisplay === 'string') {
+        const val = sanitizeText(updates.whatsappDisplay, 30);
+        if (val) {
+          next.seller.phoneDisplay = val;
+          next.seller.phoneDigits = normalizeWhatsappDigits(val);
+          appliedFields.push('whatsappDisplay');
+        }
+      }
+    } else {
       next.price = before.price;
       next.status = before.status;
       next.bindType = before.bindType;

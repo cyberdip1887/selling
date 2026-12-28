@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-const WATER_IMAGE_URL = '/assets/aistudio/WhatsApp_Image_2026-12-27_at_4.58.48_PM_3f42539b.jpeg';
+const CHAIN_IMAGE_URL = '/assets/aistudio/WhatsApp_Image_2026-12-27_at_5.44.16_PM_cdfbce68.jpeg';
 
 export function WaterBackdrop() {
-  const layerOneRef = useRef<HTMLDivElement | null>(null);
-  const layerTwoRef = useRef<HTMLDivElement | null>(null);
-  const sheenRef = useRef<HTMLDivElement | null>(null);
+  const primaryChainRef = useRef<HTMLDivElement | null>(null);
+  const echoChainRef = useRef<HTMLDivElement | null>(null);
+  const glowSweepRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const prefersReduced =
@@ -18,44 +18,74 @@ export function WaterBackdrop() {
     let rafId = 0;
     let lastScrollY = window.scrollY || 0;
     let smoothScrollY = lastScrollY;
-    let rippleVelocity = 0;
-    let phase = 0;
+    let smoothTilt = 0;
+    let targetTilt = 0;
+    let smoothGlow = 0;
+    let targetGlow = 0;
+    let time = 0;
 
     const handleScroll = () => {
       const currentY = window.scrollY || 0;
       const delta = currentY - lastScrollY;
       lastScrollY = currentY;
-      rippleVelocity = Math.min(36, rippleVelocity + Math.abs(delta) * 0.45);
+      if (Math.abs(delta) < 0.1) return;
+
+      // Gently nudge the floating tilt and sheen intensity based on smooth scroll flow (no shake)
+      targetTilt = Math.max(-2.2, Math.min(2.2, targetTilt - delta * 0.006));
+      targetGlow = Math.min(1, targetGlow + Math.abs(delta) * 0.006);
     };
 
     const tick = () => {
-      phase += 0.011;
+      time += 0.0085;
       const targetY = window.scrollY || 0;
-      smoothScrollY += (targetY - smoothScrollY) * 0.1;
-      rippleVelocity *= 0.9;
+      // Silky low-pass interpolation for smooth glide with scroll
+      smoothScrollY += (targetY - smoothScrollY) * 0.065;
 
-      const waveX = Math.sin(phase + smoothScrollY * 0.004) * 20;
-      const waveY = Math.cos(phase * 0.8 + smoothScrollY * 0.003) * 14;
-      const parallaxY = -((smoothScrollY * 0.09) % 85);
-      const tilt = Math.sin(phase * 0.65 + smoothScrollY * 0.003) * 1.4 + rippleVelocity * 0.05;
-      const scalePrimary = 1.08 + Math.min(0.06, rippleVelocity * 0.0014);
+      // Calmly return tilt & glow back to gentle resting float
+      targetTilt *= 0.94;
+      smoothTilt += (targetTilt - smoothTilt) * 0.07;
+      targetGlow *= 0.94;
+      smoothGlow += (targetGlow - smoothGlow) * 0.06;
 
-      if (layerOneRef.current) {
-        layerOneRef.current.style.transform = `translate3d(${waveX.toFixed(2)}px, ${(parallaxY + waveY).toFixed(2)}px, 0) scale(${scalePrimary.toFixed(4)}) skewX(${tilt.toFixed(2)}deg)`;
+      // Smooth zero-gravity floating motion
+      const floatX = Math.sin(time * 0.65) * 14;
+      const floatY = Math.cos(time * 0.5) * 12;
+      const floatTilt = Math.sin(time * 0.42) * 0.95;
+
+      // Gentle vertical/horizontal scroll parallax
+      const maxScroll = Math.max(
+        1,
+        (document.documentElement.scrollHeight || window.innerHeight) - window.innerHeight
+      );
+      const scrollRatio = Math.max(0, Math.min(1, smoothScrollY / maxScroll));
+      const parallaxY = (scrollRatio - 0.5) * -64;
+      const parallaxX = Math.sin(scrollRatio * Math.PI * 1.5) * 18;
+
+      const totalX = parallaxX + floatX;
+      const totalY = parallaxY + floatY;
+      const totalAngle = floatTilt + smoothTilt;
+      const scalePrimary = 1.11 + Math.sin(time * 0.38) * 0.014 + smoothGlow * 0.018;
+
+      if (primaryChainRef.current) {
+        primaryChainRef.current.style.transform = `translate3d(${totalX.toFixed(2)}px, ${totalY.toFixed(2)}px, 0) rotate(${totalAngle.toFixed(3)}deg) scale(${scalePrimary.toFixed(4)})`;
       }
 
-      if (layerTwoRef.current) {
-        const invX = -waveX * 1.2;
-        const invY = Math.sin(phase * 0.72 + smoothScrollY * 0.005) * 18 + ((smoothScrollY * 0.06) % 80) - 40;
-        const skewInv = -tilt * 1.1;
-        layerTwoRef.current.style.transform = `translate3d(${invX.toFixed(2)}px, ${invY.toFixed(2)}px, 0) scaleX(-1.12) scaleY(1.12) skewX(${skewInv.toFixed(2)}deg)`;
+      // Soft dreamy depth layer floating smoothly out of phase
+      if (echoChainRef.current) {
+        const echoX = -floatX * 0.7 + parallaxX * 0.45;
+        const echoY = -floatY * 0.6 + parallaxY * 0.55;
+        const echoAngle = -floatTilt * 0.75 + smoothTilt * 0.45;
+        const echoScale = scalePrimary + 0.05;
+        const echoOpacity = 0.14 + smoothGlow * 0.12;
+        echoChainRef.current.style.transform = `translate3d(${echoX.toFixed(2)}px, ${echoY.toFixed(2)}px, 0) rotate(${echoAngle.toFixed(3)}deg) scale(${echoScale.toFixed(4)})`;
+        echoChainRef.current.style.opacity = echoOpacity.toFixed(3);
       }
 
-      if (sheenRef.current) {
-        const sheenShift = ((smoothScrollY * 0.16) + phase * 14) % 100;
-        sheenRef.current.style.transform = `translate3d(${(Math.sin(phase) * 18).toFixed(1)}px, ${(sheenShift - 50).toFixed(1)}px, 0)`;
-        const sheenOpacity = Math.min(0.32, 0.1 + rippleVelocity * 0.007);
-        sheenRef.current.style.opacity = sheenOpacity.toFixed(3);
+      // Calm diagonal blue light sheen gliding slowly across the chains
+      if (glowSweepRef.current) {
+        const sweep = ((time * 12 + scrollRatio * 110) % 160) - 80;
+        glowSweepRef.current.style.transform = `translate3d(${sweep.toFixed(1)}%, 0, 0) rotate(-18deg)`;
+        glowSweepRef.current.style.opacity = (0.09 + smoothGlow * 0.14).toFixed(3);
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -75,25 +105,25 @@ export function WaterBackdrop() {
       aria-hidden="true"
       className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none bg-bg-main"
     >
-      {/* Primary GPU-composited water wave layer */}
+      {/* Primary smooth floating glowing chain layer */}
       <div
-        ref={layerOneRef}
-        className="water-backdrop-layer water-backdrop-primary"
-        style={{ backgroundImage: `url('${WATER_IMAGE_URL}')` }}
+        ref={primaryChainRef}
+        className="chain-backdrop-layer chain-backdrop-primary"
+        style={{ backgroundImage: `url('${CHAIN_IMAGE_URL}')` }}
       />
 
-      {/* Counter-scrolling mirrored water wave interference layer */}
+      {/* Soft depth echo layer floating calmly behind */}
       <div
-        ref={layerTwoRef}
-        className="water-backdrop-layer water-backdrop-secondary"
-        style={{ backgroundImage: `url('${WATER_IMAGE_URL}')` }}
+        ref={echoChainRef}
+        className="chain-backdrop-layer chain-backdrop-echo"
+        style={{ backgroundImage: `url('${CHAIN_IMAGE_URL}')` }}
       />
 
-      {/* Scroll-reactive surface caustic shimmer */}
-      <div ref={sheenRef} className="water-backdrop-sheen" />
+      {/* Gentle diagonal blue light sheen */}
+      <div ref={glowSweepRef} className="chain-backdrop-sweep" />
 
-      {/* Deep midnight readability scrim so cards and text stay crisp over bright cyan water */}
-      <div className="water-backdrop-scrim" />
+      {/* Midnight readability scrim so cards and text stay crisp */}
+      <div className="chain-backdrop-scrim" />
     </div>
   );
 }
